@@ -1205,6 +1205,7 @@ const ICONS = {
   none: '<circle cx="8" cy="8" r="4.500" stroke-dasharray="2 2.700"/>',
   cup: '<path d="M4.500 2.500h7v4a3.500 3.500 0 0 1-7 0zM4.500 4H2.500c0 2 .8 3 2.300 3.200M11.500 4h2c0 2-.8 3-2.300 3.200M8 10v2.500M5.500 13.500h5"/>'
 };
+const cupCount = (n, all, what) => mounted().length ? ` <span class="${n ? "tro" : "soft"}" title="${n} of ${all} ${what} with a trophy">${icon("cup")} ${n}</span>` : "";
 const cupMark = (n, title = "Trophy") => `<span class="tro" title="${title}">${n > 1 ? n + " " : ""}✓</span>`;
 const icon = (n, label) => `<svg class="ic ${n}" viewBox="0 0 16 16" ${label ? `role="img"><title>${label}</title>` : 'aria-hidden="true">'}${ICONS[n]}</svg>`;
 const sexIcon = male => male == null ? "" : male ? icon("male", "Male") : icon("female", "Female");
@@ -1363,7 +1364,7 @@ function collection() {
   for (const k of got) if (trophiesOf(k).length) { const have = [...trophyFurs(k)], wild = wildFurs(k), rare = greatFurs(k); cups++; cupFurs += have.filter(n => wild.has(n)).length; cupGreat += have.filter(n => rare.has(n)).length; }
   for (const k of list) { const g = p.got.get(k), [a, b] = furCount(k, g), [c, d] = greatCount(k, g); furs += a; fursAll += b; great += c; greatAll += d; for (const t of goalsOf(k)) { medalsAll++; if (g?.medals[t]) medals++; } }
   const run = db.runs.find(r => r.id === db.run);
-  return backupNote() + first + unknownNote() + `<div class="top"><h2>${map === "all" ? "Every species" : esc(MAPS[map].name)}</h2>${wikiLink(map, map === "all" ? "every species" : MAPS[map].name)}<div class="seg">${[["all", "All"], ["miss", `Missing ${missing}`], ["got", `Harvested ${got.length}`]].map(([k, n]) => `<button data-show="${k}" aria-pressed="${show === k}">${n}</button>`).join("")}</div><p class="counts">${run ? `<span>${esc(run.name)}</span>` : ""}${[["Species", got.length, list.length, cups, "species"], ["Furs", furs, fursAll, cupFurs, "furs"], ...(greatAll ? [["Great One furs", great, greatAll, cupGreat, "Great One furs"]] : []), ["Medals", medals, medalsAll]].map(([k, n, all, cup, what]) => `<span>${k} <b>${n}</b>/${all}${what && mounted().length ? ` <span class="${cup ? "tro" : "soft"}" title="${cup} of ${all} ${what} with a trophy">${icon("cup")} ${cup}</span>` : ""}</span>`).join("")}</p></div>
+  return backupNote() + first + unknownNote() + `<div class="top"><h2>${map === "all" ? "Every species" : esc(MAPS[map].name)}</h2>${wikiLink(map, map === "all" ? "every species" : MAPS[map].name)}<div class="seg">${[["all", "All"], ["miss", `Missing ${missing}`], ["got", `Harvested ${got.length}`]].map(([k, n]) => `<button data-show="${k}" aria-pressed="${show === k}">${n}</button>`).join("")}</div><p class="counts">${run ? `<span>${esc(run.name)}</span>` : ""}${[["Species", got.length, list.length, cups, "species"], ["Furs", furs, fursAll, cupFurs, "furs"], ...(greatAll ? [["Great One furs", great, greatAll, cupGreat, "Great One furs"]] : []), ["Medals", medals, medalsAll]].map(([k, n, all, cup, what]) => `<span>${k} <b>${n}</b>/${all}${what ? cupCount(cup, all, what) : ""}</span>`).join("")}</p></div>
   <div class="row filters"><input type="search" id="q" placeholder="Find an animal" aria-label="Find an animal" value="${esc(filter.q)}"><select id="fcls" aria-label="Class"><option value="">Any class</option>${[...new Set(p.list.map(k => SPECIES[k].cls))].sort((a, b) => a - b).map(c => `<option value="${c}"${+filter.cls === c ? " selected" : ""}>Class ${c}</option>`).join("")}</select>
   <select id="ftier" aria-label="Best medal"><option value="">Any medal</option>${TIERS.map(x => `<option value="${x}"${filter.tier === x ? " selected" : ""}>Best: ${TIER_NAME[x]}</option>`).join("")}</select>${map === "all" ? `<label class="row"><input type="checkbox" id="fown"${filter.own ? " checked" : ""}> Only on maps I own</label>` : ""}</div>
   <div class="grid" id="grid">${cards()}</div>`;
@@ -1932,19 +1933,21 @@ function greatOnes() {
   const kills = counted().filter(killSpecies), all = kills.filter(k => k.tier === "greatone"), { got } = progress("all");
   const list = Object.keys(SPECIES).filter(k => SPECIES[k].greatOne).sort((a, b) => inOwned(b) - inOwned(a) || spName(a).localeCompare(spName(b)));
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`, tile = (name, value, text) => `<div class="tile"><h3>${name}</h3><strong>${value}</strong><p>${text}</p></div>`;
-  let furs = 0, fursAll = 0; for (const k of list) { const [a, b] = greatCount(k, got.get(k)); furs += a; fursAll += b; }
+  let furs = 0, fursAll = 0, cups = 0, cupFurs = 0; for (const k of list) { const [a, b] = greatCount(k, got.get(k)); furs += a; fursAll += b; }
   const cards = list.map(k => {
+    const up = trophiesOf(k).filter(t => t.tier === "greatone" || furOf({ ...t, sp: k })?.[4]), upFurs = new Set(up.map(t => furOf({ ...t, sp: k })?.[0]));
     const mine = kills.filter(x => killSpecies(x) === k).sort((a, b) => a.time - b.time), won = mine.filter(x => x.tier === "greatone"), last = won.at(-1);
     const since = last ? mine.filter(x => x.time > last.time) : mine, diamonds = since.filter(x => x.tier === "diamond").length, found = got.get(k)?.furs, own = mapsWith(k).filter(m => db.owned.includes(m));
+    if (won.length && up.length) cups++; cupFurs += [...greatFurs(k)].filter(n => found?.has(n) && upFurs.has(n)).length;
     return `<div class="hunt${won.length ? " won" : ""}">${pic(k) ? `<img src="${pic(k)}" alt="">` : ""}<div><h3><button class="link" data-animal="${k}">${esc(spName(k))}</button>${won.length ? `<span class="chip r4">${icon("greatone")} ${won.length}</span>` : ""}${wikiLink(k, spName(k))}</h3>
-      ${won.length ? `<ul>${[...won].reverse().map(x => { const f = furOf(x); return `<li>${when(x.time)}${x.score ? ", " + x.score.toFixed(1) : ""}${f ? ", " + esc(inLang(FUR_NAMES[f[0]])) : ""}</li>`; }).join("")}</ul>` : ""}
+      ${won.length ? `<ul>${[...won].reverse().map(x => { const f = furOf(x), t = up.find(t => t.id === x.id || t.id === x.twin), spot = t && "Trophy: " + trophySpot(t).replace(/<[^>]*>/g, ""); return `<li>${when(x.time)}${x.score ? ", " + x.score.toFixed(1) : ""}${f ? ", " + esc(inLang(FUR_NAMES[f[0]])) : ""}${t ? ` <button class="link tro" data-hview="trophies" data-leave="1" data-cup="${trophyKey(t)}" title="${spot}" aria-label="${spot}">${icon("cup")}</button>` : ""}</li>`; }).join("")}</ul>` : ""}
       <p><b>${since.length}</b> harvested ${last ? "since the last one" : "so far, no Great One yet"}${diamonds ? `, ${plural(diamonds, "diamond")} among them` : ""}</p>
       <p class="soft">${own.length ? "On your maps: " + own.map(m => esc(MAPS[m].name)).join(", ") : "Not on any map you own"}</p>
-      <div class="chips">${[...greatFurs(k)].map(n => found?.has(n) ? `<span class="chip r4">${furTones(FUR_NAMES[n][0]).length ? furDot(FUR_NAMES[n][0]) : ""}${esc(inLang(FUR_NAMES[n]))} ✓${found.get(n) > 1 ? " " + found.get(n) : ""}</span>` : `<span class="chip off">${esc(inLang(FUR_NAMES[n]))}</span>`).join("")}</div></div></div>`;
+      <div class="chips">${[...greatFurs(k)].map(n => found?.has(n) ? `<span class="chip r4">${furTones(FUR_NAMES[n][0]).length ? furDot(FUR_NAMES[n][0]) : ""}${esc(inLang(FUR_NAMES[n]))} ✓${found.get(n) > 1 ? " " + found.get(n) : ""}${upFurs.has(n) ? ` <span class="tro" title="You have a trophy with this fur">${icon("cup")}</span>` : ""}</span>` : `<span class="chip off">${esc(inLang(FUR_NAMES[n]))}</span>`).join("")}</div></div></div>`;
   }).join("");
   const done = list.filter(k => got.get(k)?.medals.greatone).length, run = db.runs.find(r => r.id === db.run);
   return backupNote() + `<div class="top"><h2>Great Ones</h2><p>${run ? esc(run.name) + ". " : ""}Every species that can have one. The counts only include harvests this page knows about.</p></div>
-  <div class="tiles">${tile("Great Ones", all.length, all.length ? "Last one: " + esc(spName(killSpecies(all.reduce((a, b) => b.time > a.time ? b : a)))) : "The first is still out there")}${tile("Species", `${done}/${list.length}`, "with at least one Great One")}${tile("Great One furs", `${furs}/${fursAll}`, "found")}</div><div class="hunts">${cards}</div>`;
+  <div class="tiles">${tile("Great Ones", all.length, all.length ? "Last one: " + esc(spName(killSpecies(all.reduce((a, b) => b.time > a.time ? b : a)))) : "The first is still out there")}${tile("Species", `${done}/${list.length}${cupCount(cups, list.length, "species")}`, "with at least one Great One")}${tile("Great One furs", `${furs}/${fursAll}${cupCount(cupFurs, fursAll, "Great One furs")}`, "found")}</div><div class="hunts">${cards}</div>`;
 }
 const SESSION_GAP = 90 * 60, SESSION_QUIET = 20 * 60, CLOSING = 10 * 60;
 const running = () => { const s = (db.sess || []).at(-1); return s && !s.end ? s : null; };
@@ -2116,6 +2119,7 @@ function checkNeeds(k) {
 }
 const hallOf = id => (db.trophies?.halls || []).find(h => h.id === id), hallName = h => h ? h.name || (LODGES[h.type] ? inLang(LODGES[h.type][0]) : "Lodge " + h.id) : "";
 function slotOf(t) { const h = hallOf(t.hall), s = h && LODGES[h.type]?.[1].find(s => s[0] === t.slot); return s ? `${s[1] ? "Floor" : "Wall"} <b>${s[2]}</b>` : `Slot <b>${t.slot}</b>`; }
+const trophyKey = t => t.hall ? t.hall + ":" + t.slot : "store:" + [...db.trophies.list, ...db.trophies.mounts].filter(x => !x.hall).indexOf(t.mount || t);
 const trophySpot = t => t.hall ? `<b>${esc(hallName(hallOf(t.hall)))}</b> ${slotOf(t)}` : "In storage";
 function showOnMap(m, sp = "", kill) {
   $("info").close(); keepMap(); places[tab] = scrollY; tab = "zones"; map = String(m); delete kept[m]; if (kill && !layer("kills")) { db.layers = { ...db.layers, kills: true }; save(); }
@@ -2231,7 +2235,7 @@ document.addEventListener("click", async e => {
   else if (d.act === "overview" && spoil.from && spoil.from === spoil.herd) document.querySelector("[data-tab=zones]").click();
   else if (d.act === "overview") { spoil.sel = spoil.herd = null; zone.view = spoil.view; showGuide(); }
   else if (d.act === "startsession") startSession();
-  else if (d.hview != null) { if (d.leave) { $("info").close(); keepMap(); places[tab] = scrollY; tab = "history"; } db.histView = d.hview; save(); render(); if (d.leave) scrollTo(0, 0); }
+  else if (d.hview != null) { if (d.leave) { $("info").close(); keepMap(); places[tab] = scrollY; tab = "history"; } db.histView = d.hview; if (d.cup) { hallPick = d.cup; hallOpen.delete(parseInt(d.cup)); } save(); render(); if (d.leave) scrollTo(0, 0); if (d.cup) document.querySelector(`[data-trophy="${CSS.escape(d.cup)}"]`)?.scrollIntoView({ block: "nearest" }); }
   else if (d.trophy) { hallPick = hallPick === d.trophy ? "" : d.trophy; render(); }
   else if (d.delsess) {
     const was = db.sess || [], gone = +d.delsess, own = was.find(s => s.start === gone), old = !own && sessions().find(s => s.start === gone); if (!own && !old) return;
