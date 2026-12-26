@@ -1,0 +1,15 @@
+# Everything is ignored unless it's named here, so nothing personal can slip in by accident
+*
+!.gitignore
+!.nojekyll
+!README.md
+!index.html
+!antlers.js
+!animals/
+!animals/*.webp
+!maps/
+!maps/*.avif
+!maps/*/
+!maps/*/*.avif
+!screenshots/
+!screenshots/*.webp
