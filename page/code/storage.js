@@ -20,7 +20,7 @@ function upgrade() {
   if (!db.runs.some(r => r.id === db.run)) db.run = 0;
   db.byHand ??= Math.floor(Date.now() / 1000); // from here on the player starts sessions by hand
   if (db.feed?.alert?.length && !db.feed.mine) db.feed = { ...db.feed, alert: [...new Set([...db.feed.alert, "mine"])], mine: true }; // this alert came later: on for who already had alerts
-  db.sess ??= [];
+  db.sess ??= []; if (db.histView === "trophies") db.histView = ""; // they have their own tab now
 }
 // The runs of a history, checked. The oldest data only has one start date.
 const runsOf = o => o.runs ? o.runs.filter(r => r && Number.isFinite(r.id) && Number.isFinite(r.start)).map(r => ({ id: r.id, name: String(r.name || "Run"), start: r.start })) : o.since ? [{ id: 1, name: "Run 1", start: o.since }] : [];

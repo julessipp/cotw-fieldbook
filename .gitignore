@@ -17,5 +17,9 @@
 !page/data/maps/*.avif
 !page/data/maps/*/
 !page/data/maps/*/*.avif
+!page/data/lodges/
+!page/data/lodges/*.avif
+!page/data/mounts/
+!page/data/mounts/*.webp
 !screenshots/
 !screenshots/*.webp

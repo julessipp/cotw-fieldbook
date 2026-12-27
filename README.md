@@ -20,7 +20,8 @@ It's a web page. There's nothing to install and no account.
 | **Map** | Need zones, places, harvests, hunting pressure and mission spots you've found |
 | **Missions** | Every step and your progress, rewards, what unlocks what, and conditions the game doesn't mention |
 | **Great Ones** | How each hunt is going |
-| **History** | Harvests with their harvest check, sessions, and trophies with their place in the lodge |
+| **Trophies** | A plan of every trophy lodge with what's on display and what's free, where each trophy fits, and all multi-mounts |
+| **History** | Harvests with their harvest check, and sessions |
 | **Spoilers** *(off by default)* | Living animals, groups, unfound zones, places and collectables, and a live feed |
 
 ## How to use it
@@ -42,6 +43,7 @@ Then just play. The page updates each time the game saves.
 
 - The first species table came from [COTW Tracker](https://github.com/Apex-Hunters/COTW-Tracker).
 - The rule about which birds must be flying is reported by [players on Steam](https://steamcommunity.com/app/518790/discussions/0/4029096934198038533).
+- Which lodge spots a trophy fits comes from the game. That bigger spots work too, and that multi-mounts go on the floor, is reported by [players](https://thehuntercotw.wordpress.com/information/lodges/lodges-compatibility/) in [guides](https://steamcommunity.com/sharedfiles/filedetails/?id=2711794598).
 
 ## Disclaimer
 

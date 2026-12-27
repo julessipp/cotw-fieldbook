@@ -31,16 +31,17 @@ function animalInfo(k, on = "all") {
   const maps = mapsWith(k).sort((a, b) => db.owned.includes(b) - db.owned.includes(a)).map(m => { const go = `<button class="link" data-onmap="${m}" data-sp="${k}" title="Show it on the Map tab">${esc(MAPS[m].name)}</button>`; return db.owned.includes(m) ? go : `<span class="soft">${go} (not owned)</span>`; }).join(", ");
   const fact = (name, value) => value ? `<dt>${name}</dt><dd>${value}</dd>` : "";
   const cups = trophiesOf(k, on), cupFurs = trophyFurs(k, on), wild = d ? furCount(k, g) : [0, 0], best = g && [g.score && `best score ${g.score.toFixed(1)}`, g.weight && `heaviest ${g.weight.toFixed(1)} kg`, g.dist && `longest shot ${g.dist.toFixed(0)} m`].filter(Boolean).join(", ");
+  const loose = db.trophies ? [...storedNow().filter(t => !t.many), ...db.trophies.saved].filter(t => killSpecies(t) === k && (on === "all" || !db.perMap || t.map === +on)) : [];
   const both = (m, f) => `${m ? icon("male", "Male") + " " + m : ""}${m && f ? "&emsp;" : ""}${f ? icon("female", "Female") + " " + f : ""}`;
   const kg = x => x ? `${x[0]} to ${x[1]} kg` : "", top = x => x ? x[2] || "no score" : "";
   const head = `<button class="close" data-act="closeInfo">Close</button>${pic(k) ? `<img class="pic" src="${pic(k)}" alt="${esc(spName(k))}">` : ""}<div class="in"><h2 id="infoName">${esc(spName(k))} ${wikiLink(k, spName(k))}</h2>${d?.latin ? `<p class="soft"><em>${esc(d.latin)}</em>${src(2)}</p>` : ""}${onlyHere(on)}
-  <p>${g ? `${medalScore(g.best)}, ${g.n} harvested ${sexes(g)}` : "Not harvested yet"}</p>${best ? `<p>Your records: ${best}</p>` : ""}${cupLine(cups, 6, '<button class="link" data-hview="trophies" data-leave="1">All trophies</button>')}
+  <p>${g ? `${medalScore(g.best)}, ${g.n} harvested ${sexes(g)}` : "Not harvested yet"}</p>${best ? `<p>Your records: ${best}</p>` : ""}${cupLine(cups, 6, '<button class="link" data-cup="">All trophies</button>')}
   <div class="chips" style="margin-top:10px">${medalChips(k, g, ", not yet")}</div>`;
   if (!d) return head + `<dl>${fact("Class", s.cls)}${fact("Maps", maps)}</dl><p class="soft">No details for this animal yet.${EDITION.online ? "" : " Run update_animal_details.py to add them."}</p></div>`;
   const odds = furOdds(d.furs), same = odds.every(r => Math.abs(r.p[1] - r.p[2]) < 1e-9);
   const names = (pick, r) => [...new Set(d.furs.filter(pick).map(f => f[0]))].map(n => `<span class="chip r${r}">${furTones(FUR_NAMES[n]).length ? furDot(FUR_NAMES[n]) : ""}${esc(FUR_NAMES[n])}${g?.furs.get(n) ? ` ✓ ${g.furs.get(n)}` : fromMaps(elsewhere?.furs.get(n))}${cupFurs.has(n) ? FUR_CUP : ""}</span>`).join("");
   const great = names(f => f[4], 4), special = names(f => !f[2] && !f[4], 0), text = x => x ? esc(x) + src(2) : "";
-  return head + `<dl>${fact("Class", s.cls + src(1))}${fact("Weight", both(kg(d.m), kg(d.f)) + src(1))}${fact("Top score", both(top(d.m), top(d.f)) + src(1))}${fact("Habitat", text(d.habitat))}${fact("Behaviour", text(d.temper))}${fact("Senses", text(d.senses))}${fact("Groups", text(d.group))}${fact("Equipment", text(d.gear))}${fact("Maps", maps + src(3))}</dl>
+  return head + `<dl>${fact("Class", s.cls + src(1))}${fact("Weight", both(kg(d.m), kg(d.f)) + src(1))}${fact("Top score", both(top(d.m), top(d.f)) + src(1))}${fact("Trophy size", d.spot ? `<span class="facts">${spotFacts(k)}</span>${src(1)}` : "")}${fact("Not on display", loose.map(t => `<span class="loose">${sexIcon(t.male)} ${medalScore(t)}</span>`).join(""))}${fact("Habitat", text(d.habitat))}${fact("Behaviour", text(d.temper))}${fact("Senses", text(d.senses))}${fact("Groups", text(d.group))}${fact("Equipment", text(d.gear))}${fact("Maps", maps + src(3))}</dl>
   ${d.check ? `<h3>Harvest check${src(4)}<span class="aside">Fail one and the medal is one lower</span></h3>${checkNeeds(k)}` : ""}
   <h3>Furs, ${wild[0]} of ${wild[1]} found${src(1)}</h3><table><thead><tr><th>Fur</th>${same ? "<th>Chance</th>" : `<th>${icon("male")} Male</th><th>${icon("female")} Female</th>`}<th>Rarity</th><th>Found</th></tr></thead><tbody>${odds.map(r => `<tr><td>${furName(r.name)}</td>${(same ? [1] : [1, 2]).map(x => `<td class="n">${percent(r.p[x])}</td>`).join("")}<td><span class="chip r${r.rarity}">${RARITY[r.rarity] || ""}</span></td><td>${g?.furs.get(r.name) ? `<span class="found">✓ ${g.furs.get(r.name)}</span>` : fromMaps(elsewhere?.furs.get(r.name))}${cupFurs.has(r.name) ? FUR_CUP : ""}</td></tr>`).join("")}</tbody></table>
   <p><small style="white-space:normal">The colour dots are a guide based on each fur's name. Striped means the name gives no colour.</small></p>
@@ -57,9 +58,12 @@ function checkNeeds(k) {
   return `<span class="needs">${cell("Ammo", "Class " + SPECIES[k].cls)}${cell("Hits", "2 at most")}${cell(hit.length ? "Hit one of these" : "Aim", aim, " wide")}${skull ? cell("Don't hit", organ("skull", " no", skull === 1 ? " " + icon("male", "males only") : "")) : ""}${isBird(k) ? cell("In flight", FLYING[k] === 1 ? 'Required <span class="who">players say</span>' : FLYING[k] === 0 ? 'Not needed <span class="who">players say</span>' : 'Safest <span class="who">the game doesn\'t say</span>') : ""}</span>`;
 }
 // Where a trophy is, in words: "Layton Lake Trophy Cabin, wall L".
-const hallOf = id => (db.trophies?.halls || []).find(h => h.id === id), hallName = h => h ? h.name || (LODGES[h.type] ? LODGES[h.type][0] : "Lodge " + h.id) : "";
-function slotOf(t) { const h = hallOf(t.hall), s = h && LODGES[h.type]?.[1].find(s => s[0] === t.slot); return s ? `${s[1] ? "Floor" : "Wall"} <b>${s[2]}</b>` : `Slot <b>${t.slot}</b>`; }
-// The row of a trophy in History, Trophies: the lodge and the slot, or its place among the stored ones.
+const hallOf = id => (db.trophies?.halls || []).find(h => h.id === id), plainHall = h => h.name || (LODGES[h.type] ? LODGES[h.type][0] : "Lodge " + h.id);
+// The player's own name for it, else the lodge's. One can have the same lodge several times: those get a number, in the order they were bought.
+function hallName(h) { if (!h) return ""; const same = h.none ? [] : (db.trophies?.halls || []).filter(x => plainHall(x) === plainHall(h)).sort((a, b) => a.id - b.id); return plainHall(h) + (same.length > 1 ? " " + (same.findIndex(x => x.id === h.id) + 1) : ""); }
+function slotOf(t) { const h = hallOf(t.hall), s = h && LODGES[h.type]?.[1].find(s => s[0] === t.slot); return s ? `${["Wall", "Floor", "Gun rack"][s[1]]} <b>${s[2] === "C" ? "crossbow" : s[2]}</b>` : `Slot <b>${t.slot}</b>`; }
+const savedOf = (k, on = "all") => db.trophies ? [...db.trophies.list.filter(t => !t.hall), ...db.trophies.saved].filter(t => killSpecies(t) === k && (on === "all" || !db.perMap || t.map === +on)).length : 0; // harvests kept for a trophy, and trophies in storage
+// The row of a trophy in the Trophies tab: the lodge and the slot, or its place among the stored ones.
 const trophyKey = t => t.hall ? t.hall + ":" + t.slot : "store:" + [...db.trophies.list, ...db.trophies.mounts].filter(x => !x.hall).indexOf(t.mount || t);
 const trophySpot = t => t.hall ? `<b>${esc(hallName(hallOf(t.hall)))}</b> ${slotOf(t)}` : "In storage";
 // From an animal's details or a harvest in the history to the same thing on the Map tab.
@@ -106,7 +110,7 @@ function collectionOf(k, key) {
   return `<button class="x" data-act="uncoll" aria-label="Close">✕</button>${pic(k) ? `<img src="${pic(k)}" alt="${esc(spName(k))}" width="480" height="240">` : ""}<div class="in"><h3>${esc(spName(k))}</h3>${onlyHere(on)}
   <p class="facts">${g ? `<span><b>${g.n}</b> harvested</span><span>${sexes(g)}</span>${g.score ? `<span>Best <b>${g.score.toFixed(1)}</b></span>` : ""}${g.weight ? `<span>Heaviest <b>${g.weight.toFixed(1)}</b> kg</span>` : ""}` : "<span>Not harvested yet</span>"}</p>
   ${add.length ? `<h4>${who.length > 1 ? "This group would add" : "This one would add"}</h4><div class="chips">${add.join("")}</div>` : who.length && g ? `<p class="soft">${who.length > 1 ? "This group has" : "This one has"} nothing you don't have yet.</p>` : ""}
-  ${cupLine(cups, 4)}${DETAILS[k]?.check ? `<h4>Harvest check</h4>${checkNeeds(k)}` : ""}
+  ${cupLine(cups, 4)}${DETAILS[k]?.spot ? `<h4>Trophy size</h4><p class="facts">${spotFacts(k)}${savedOf(k, on) ? `<span><b>${savedOf(k, on)}</b> not on display</span>` : ""}</p>` : ""}${DETAILS[k]?.check ? `<h4>Harvest check</h4>${checkNeeds(k)}` : ""}
   <h4>Medals</h4><div class="chips">${medalChips(k, g)}</div>
   ${all ? `<h4>Furs <span class="n">${furs}/${all}</span></h4><div class="chips">${furList(wildFurs(k))}</div>` : ""}${allGreat ? `<h4>Great One furs <span class="n">${great}/${allGreat}</span></h4><div class="chips">${furList(greatFurs(k))}</div>` : ""}
   <p><button data-animal="${k}">All details</button></p></div>`;
@@ -122,6 +126,5 @@ addEventListener("keydown", e => { if (e.key === "Escape" && $("cpop").matches("
 function openInfo(k) { const d = $("info"); d.innerHTML = animalInfo(k, countsFor()); d.showModal(); d.scrollTop = 0; }
 $("view").addEventListener("scroll", e => { if (e.target.matches?.("#zpop .in")) popTop = e.target.scrollTop; else if ($("fnew") && e.target.id === "zlist" && e.target.scrollTop < 5) { feed.seen = feed.id; $("fnew").remove(); } }, true);
 addEventListener("keydown", e => { if (e.key === "Escape" && $("zpop")?.firstChild) closePop(); });
-$("view").addEventListener("click", e => { const s = e.target.closest?.("[data-spot]"); if (!s) return; hallPick = hallPick === s.dataset.spot ? "" : s.dataset.spot; render(); document.querySelector(`[data-trophy="${CSS.escape(hallPick)}"]`)?.scrollIntoView({ block: "nearest" }); });
-$("view").addEventListener("toggle", e => { if (e.target.matches?.("details.hall")) hallOpen.set(+e.target.dataset.hall, e.target.open); if (e.target.matches?.("details[data-quest]")) questOpen.set(e.target.dataset.quest, e.target.open); if (e.target.matches?.("details.session")) sessOpen.set(+e.target.dataset.start, e.target.open); }, true);
+$("view").addEventListener("toggle", e => { if (e.target.matches?.("details[data-quest]")) questOpen.set(e.target.dataset.quest, e.target.open); if (e.target.matches?.("details.session")) sessOpen.set(+e.target.dataset.start, e.target.open); }, true);
 $("info").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });

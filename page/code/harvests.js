@@ -96,14 +96,14 @@ function fromTrophies(root) {
   const beast = a => a?.HarvestedAt && a.Type ? harvestOf(a) : null;
   const text = b => { b = (b || []).slice(0, (b || []).indexOf(0) < 0 ? undefined : b.indexOf(0)); try { return new TextDecoder().decode(Uint8Array.from(b, x => x & 255)).trim(); } catch { return ""; } };
   const halls = (root.TrophyLodges?.Lodges || []).map(l => ({ id: l.Id, type: l.Type, name: text(l.NewName) })), ids = new Set(halls.map(h => h.id)), slots = [];
-  for (const c of root.TrophyLodgesData_Memory?.ChainMemory || []) for (const s of c.Value?.Slots || []) slots.push({ hall: c.Key, slot: s.Id, one: beast(s.TrophyAnimal), many: s.TrophyHybrid?.TrophyAnimals?.length ? s.TrophyHybrid : null });
+  for (const c of root.TrophyLodgesData_Memory?.ChainMemory || []) for (const s of c.Value?.Slots || []) slots.push({ hall: c.Key, slot: s.Id, one: beast(s.TrophyAnimal), many: s.TrophyHybrid?.TrophyAnimals?.length ? s.TrophyHybrid : null, gun: s.TrophyWeapon?.WeaponHash || 0 });
   const place = (e, hit) => { const s = slots.find(hit); return ids.has(e.LodgeId) && e.SlotId ? { hall: e.LodgeId, slot: e.SlotId } : s ? { hall: s.hall, slot: s.slot } : {}; }, list = [], mounts = [], key = h => (h?.TrophyAnimals || []).map(a => a.HarvestedAt).join();
   for (const e of root.TrophyAnimals?.Trophies || []) { const a = beast(e.TrophyAnimal); if (a) list.push({ ...a, ...place(e, s => s.one?.id === a.id) }); }
   for (const s of slots) if (s.one && !list.some(t => t.id === s.one.id)) list.push({ ...s.one, hall: s.hall, slot: s.slot });
   const mount = (h, at) => ({ name: h.Name, animals: h.TrophyAnimals.map(beast).filter(Boolean), key: key(h), ...at });
   for (const e of root.TrophyHybrids?.Trophies || []) if (e.TrophyHybrid?.TrophyAnimals?.length) mounts.push({ ...mount(e.TrophyHybrid, place(e, s => s.many && key(s.many) === key(e.TrophyHybrid))), type: e.TypeId });
   for (const s of slots) if (s.many && !mounts.some(t => t.key === key(s.many))) mounts.push(mount(s.many, { hall: s.hall, slot: s.slot }));
-  const out = { halls, list, mounts, saved: (root.TrophyAnimals?.SavedHarvests || []).map(beast).filter(Boolean) };
+  const out = { halls, list, mounts, saved: (root.TrophyAnimals?.SavedHarvests || []).map(beast).filter(Boolean) }; const guns = slots.filter(s => s.gun && !s.one && !s.many).map(({ hall, slot, gun }) => ({ hall, slot, gun })); if (guns.length) out.guns = guns;
   if (JSON.stringify(out) === JSON.stringify(db.trophies)) return false; db.trophies = out; return true;
 }
 // Everything mounted, those in a mount of several animals too.

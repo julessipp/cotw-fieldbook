@@ -109,6 +109,10 @@ function status() {
 }
 let paneShown = "";
 // The first row in sight and where it was, so a redraw can put the same row in the same place.
+// A part of a list that folds down to its title. What's folded is kept in db.folded. still: while searching everything is open, or a match could stay hidden.
+const isFolded = key => (db.folded || []).includes(key);
+const foldHead = (key, title, n, { tag = "h3", cls = "sec", still = false, more = "" } = {}) => `<${tag} class="${cls} fold">${`<button data-fold="${esc(key)}" aria-expanded="${still || !isFolded(key)}"${still ? " disabled" : ""}${more ? ` aria-label="${esc(title)}"` : ""}><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>${more ? "" : `${title}${n || n === 0 ? ` <span class="n">${n}</span>` : ""}`}</button>`}${more}</${tag}>`;
+const foldPart = (key, title, n, body, o) => foldHead(key, title, n, o) + (o?.still || !isFolded(key) ? typeof body === "function" ? body() : body : "");
 function rowAtTop() { const L = $("zlist"), y = L.getBoundingClientRect().top + 44, all = [...L.querySelectorAll("[data-track],[data-herd],[data-ev],[data-zone]")], i = all.findIndex(e => e.getBoundingClientRect().bottom > y); return i < 0 ? null : all.slice(i, tab === "zones" ? all.length : i + 1).map(e => { const k = ["track", "herd", "ev", "zone"].find(k => e.dataset[k]); return { of: `[data-${k}="${CSS.escape(e.dataset[k])}"]`, top: e.getBoundingClientRect().top - y }; }); }
 function backTo(at, rows) { // the first of those rows that's still there. Rows out of sight have a guessed height, so it takes a few steps
   const L = $("zlist"); L.scrollTop = at; const row = rows?.find(r => L.querySelector(r.of)), e = row && L.querySelector(row.of); if (!e) return;
@@ -126,9 +130,9 @@ function findMap() {
 }
 let listShown = ""; // which list was on screen, so its scroll position isn't given to another one
 function render() {
-  const which = [tab, zoneMap(), tab === "spoilers" ? db.live : tab === "zones" && (layer("other") || layer("herds"))].join(), listAt = which === listShown ? $("zlist")?.scrollTop : tab === "zones" ? kept[zoneMap()]?.at : 0, was = focusKey(), caret = /^#([zm]|quest)?q$/.test(was) ? document.activeElement.selectionStart : null;
+  const which = [tab, zoneMap(), tab === "spoilers" ? db.live : tab === "history" ? db.histView : tab === "zones" && (layer("other") || layer("herds"))].join(), listAt = which === listShown ? $("zlist")?.scrollTop : tab === "zones" ? kept[zoneMap()]?.at : 0, was = focusKey(), caret = /^#([zm]|quest)?q$/.test(was) ? document.activeElement.selectionStart : null;
   const picked = [spoil.sel, spoil.herd, feed.sel].join(), paneAt = which === listShown && picked === paneShown ? $("guide")?.scrollTop : 0, topRow = which === listShown && listAt > 4 ? rowAtTop() : null; if (tab === "feed" && !(listAt > 4)) feed.seen = feed.id;
-  $("nav").innerHTML = [["collection", "Collection"], ["zones", "Map"], ["missions", "Missions"], ["great", "Great Ones"], ["history", "History"], ...(db.spoilers ? [["spoilers", "Live animals"], ["feed", "Live feed"]] : [])].map(([k, n]) => `<button data-tab="${k}"${k === "spoilers" || k === "feed" ? ' class="quiet"' : ""} aria-current="${tab === k}">${n}</button>`).join("");
+  $("nav").innerHTML = [["collection", "Collection"], ["zones", "Map"], ["missions", "Missions"], ["great", "Great Ones"], ["trophies", "Trophies"], ["history", "History"], ...(db.spoilers ? [["spoilers", "Live animals"], ["feed", "Live feed"]] : [])].map(([k, n]) => `<button data-tab="${k}"${k === "spoilers" || k === "feed" ? ' class="quiet"' : ""} aria-current="${tab === k}">${n}</button>`).join("");
   const kills = counted(), item = m => {
     const { list, got } = tab === "missions" ? questCount(m) : progress(m, kills);
     return `<button class="map" data-map="${m}" aria-current="${(tab === "collection" && String(map) === String(m)) || (MAP_TABS.includes(tab) && zoneMap() === m)}"><span><b>${m === "all" ? "Every species" : esc(MAPS[m].name)}</b><i>${tab === "missions" && questsActive(m) ? `<span class="act" title="${questsActive(m)} active">${questsActive(m)}</span>` : ""}${got.size}/${list.length}</i></span><span class="bar"><u style="width:${100 * got.size / list.length}%"></u></span></button>`;
@@ -136,11 +140,12 @@ function render() {
   const ids = Object.keys(MAPS).map(Number), mine = ids.filter(i => db.owned.includes(i)), rest = ids.filter(i => !db.owned.includes(i));
   $("side").innerHTML = db.noSide ? "" : (db.runs.length ? `<label class="run">Showing<select id="run"><option value="0">All harvests</option>${runs().reverse().map(r => `<option value="${r.id}"${r.id === db.run ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>` : "") + `<input type="search" id="mq" placeholder="Find a map" aria-label="Find a map, by its name or an animal" title="A map, or an animal to see which maps have it" value="${esc(mapQ)}">` + (tab === "missions" ? "" : item("all")) + `<h2>Your maps</h2>${mine.map(item).join("")}` + (rest.length ? `<h2>Not owned yet</h2>${rest.map(item).join("")}` : "");
   findMap();
-  $("view").innerHTML = { collection, zones: mapTab, missions: missionsTab, great: greatOnes, history, settings, spoilers: spoilersTab, feed: feedTab }[tab]();
+  $("view").innerHTML = { collection, zones: mapTab, missions: missionsTab, great: greatOnes, trophies, history, settings, spoilers: spoilersTab, feed: feedTab }[tab]();
   status();
   $("gear").setAttribute("aria-current", tab === "settings");
   $("side").hidden = !!db.noSide; document.querySelector("main").classList.toggle("wide", !!db.noSide); $("sideBtn").setAttribute("aria-expanded", !db.noSide); $("sideBtn").title = db.noSide ? "Show the map list (M)" : "Hide the map list (M)";
   $("mapPick").innerHTML = db.noSide ? `<select id="mapsel" aria-label="Map">${options([...(MAP_TABS.includes(tab) ? [] : [["all", "Every species"]]), ...mine.map(i => [i, MAPS[i].name]), ...rest.map(i => [i, `${MAPS[i].name} (not owned)`])], MAP_TABS.includes(tab) ? zoneMap() : map)}</select>${db.runs.length ? `<select id="run" aria-label="Run">${options([[0, "All harvests"], ...runs().reverse().map(r => [r.id, r.name])], db.run)}</select>` : ""}` : "";
+  if (tab === "trophies" && listAt && $("zlist")) $("zlist").scrollTop = listAt;
   if (MAP_TABS.includes(tab)) { drawZones(); if (listAt && $("zlist")) backTo(listAt, topRow); if (paneAt && $("guide")) $("guide").scrollTop = paneAt; }
   paneShown = picked;
   listShown = which;

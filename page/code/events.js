@@ -52,8 +52,10 @@ document.addEventListener("click", e => {
   else if (d.map) chooseMap(d.map);
   else if (d.sort) { const [list, by] = d.sort.split(":"), o = sorts[list]; sorts[list] = { by, up: o.by === by ? !o.up : UP_FIRST.includes(by) }; if ($("zlist")) $("zlist").scrollTop = 0; render(); document.querySelector(`[data-sort="${d.sort}"]`)?.focus(); }
   else if (d.feed) feedAct(d.feed, d);
-  else if (d.hview != null) { if (d.leave) { $("info").close(); goTo("history"); } db.histView = d.hview; if (d.cup) { hallPick = d.cup; hallOpen.delete(parseInt(d.cup)); } save(); render(); if (d.leave) scrollTo(0, 0); if (d.cup) document.querySelector(`[data-trophy="${CSS.escape(d.cup)}"]`)?.scrollIntoView({ block: "nearest" }); }
-  else if (d.trophy) { hallPick = hallPick === d.trophy ? "" : d.trophy; render(); }
+  else if (d.hview != null) { db.histView = d.hview; save(); render(); }
+  else if (d.cup != null) openTrophies(d.cup);
+  else if (d.fold) { const f = db.folded || []; db.folded = f.includes(d.fold) ? f.filter(k => k !== d.fold) : [...f, d.fold]; save(); render(); document.querySelector(`[data-fold="${CSS.escape(d.fold)}"]`)?.focus({ preventScroll: true }); }
+  else if (d.hall != null || d.trophy || d.mount || d.mountSize != null || d.spotKind || d.spot || d.planZoom) lodgeAct(d);
   else if (d.delsess) {
     const was = db.sess, gone = +d.delsess, own = was.find(s => s.start === gone), old = !own && sessions().find(s => s.start === gone); if (!own && !old) return;
     if (own) { db.sessEnd = Math.max(db.sessEnd || 0, own.end || 0); db.sess = was.filter(s => s !== own); db.sessGone = [...(db.sessGone || []), own.start]; } else db.sessHid = [...(db.sessHid || []), [old.start, old.last]]; save(); render(); // an older one is worked out, so it's hidden
@@ -109,6 +111,7 @@ document.addEventListener("change", async e => {
   else if (d.spoil) { spoil[d.spoil] = t.type === "checkbox" ? t.checked : t.value; if (d.spoil === "mine") nearestFirst(!!t.value); if ($("zlist")) $("zlist").scrollTop = 0; render(); }
   else if (t.id === "zsp") { zone.sp = t.value; render(); }
   else if (t.id === "mapsel") chooseMap(t.value);
+  else if (t.id === "hallsel") lodgeAct({ hall: t.value });
   else if (d.fset) { db.feed = { ...feedSet(), [d.fset]: t.type === "checkbox" ? t.checked : +t.value }; feed.checked = 0; save(); render(); }
   else if (d.fcheck) { const off = feedOff(); t.checked ? off.delete(d.fcheck) : off.add(d.fcheck); feedSave({ off: [...off] }); render(); drawPip(); }
   else if (d.falert) { const a = new Set(feedSet().alert); t.checked ? a.add(d.falert) : a.delete(d.falert); feedSave({ alert: [...a] }); render(); }
