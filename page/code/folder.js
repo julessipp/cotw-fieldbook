@@ -13,13 +13,19 @@ async function findSaveDir(d, depth = 3) {
 async function ingest(name, file) {
   if (name === "socialconfig") { changedOnline = readOverrides(await inflate(new Uint8Array(await file.arrayBuffer()).subarray(32))); return 0; }
   const data = await readSave(await file.arrayBuffer());
-  if (name === FILES[0]) { currentMap = data.Reserve; mapAt = Math.floor(file.lastModified / 1000); return 0; }
+  if (name === FILES[0]) { currentMap = data.Reserve; mapAt = Math.floor(file.lastModified / 1000); addLoad(mapAt, currentMap); return 0; }
   if (name === FILES[3]) { if (fromZones(data)) touched = true; return 0; }
   if (name === FILES[4]) { if (Number.isFinite(data.TimeOfDay)) { clock = data.TimeOfDay; clockMoved = true; } feedDown(data.NumUnharvestedAnimals); for (const p of data.LastPlayerPositions_Memory?.ChainMemory || []) if (p.Value) { const [dx, dz] = ZONE_DATA[p.Key]?.offset || [0, 0]; me[p.Key] = { x: p.Value.X + dx, z: p.Value.Z + dz }; } return 0; }
   if (name === QUEST_FILE) { if (fromMissions(data)) touched = true; return 0; }
+  if (name === GOT_FILE) { if (fromCollected(data)) touched = true; return 0; }
   if (/^found_icons_/.test(name)) { if (fromIcons(+name.slice(12), data)) touched = true; return 0; }
   if (/^animal_population_/.test(name)) { const m = name.slice(18); setPressure(m, data.HuntingPressureMap); clockMoved = true; if (!db.spoilers) return 0; await loadAntlers(m); herds[m] = fromPopulation(data, m); herds[m].at = file.lastModified; clockMoved = true; feedDiff(m); return 0; }
   if (name === FILES[1]) return fromLog(data); if (fromTrophies(data)) touched = true; return fromLodge(data);
+}
+// The game writes the map file when a map loads and when it's left, and keeps older copies in "slots". They tell a page that was opened late what was played before.
+const addLoad = (at, m) => { loads = [...loads.filter(l => l[0] !== at), [at, m]].sort((a, b) => a[0] - b[0]).slice(-9); };
+async function oldLoads() {
+  try { for await (const slot of (await dir.getDirectoryHandle("slots")).values()) try { const f = await (await slot.getFileHandle(FILES[0])).getFile(); addLoad(Math.floor(f.lastModified / 1000), (await readSave(await f.arrayBuffer())).Reserve); } catch {} } catch {}
 }
 const listOpen = () => { try { return !!document.querySelector("select:open"); } catch { return false; } }; // older browsers don't know :open
 const redraw = () => { if (listOpen()) setTimeout(redraw, 400); else render(); }; // never closes a list the player is choosing from
@@ -33,8 +39,10 @@ function poll() {
 }
 async function readFolder() {
   lastPoll = Date.now(); let added = 0; problem = "";
+  try { const at = (await fileOf(START_FILE)).lastModified; gameAt = Math.floor(at / 1000); savedAt(at); } catch {}
+  if (firstRead) await oldLoads();
   for (const name of signFiles()) try { savedAt((await fileOf(name)).lastModified); } catch {}
-  for (const name of new Set([...FILES, QUEST_FILE, ...iconFiles(), ...herdFiles(), ...feedFiles(), ...(db.spoilers ? ["socialconfig"] : [])])) {
+  for (const name of new Set([...FILES, QUEST_FILE, GOT_FILE, ...iconFiles(), ...herdFiles(), ...feedFiles(), ...(db.spoilers ? ["socialconfig"] : [])])) {
     try {
       const f = await fileOf(name), stamp = f.lastModified + ":" + f.size;
       if (seen[name] === stamp) continue;
@@ -60,7 +68,7 @@ async function watch() {
 async function useFolder(d) {
   dir = await findSaveDir(d);
   if (!dir) { root = null; problem = "No save files in that folder"; status(); return; }
-  root = d; seen = {}; forgetHerds(); lastSave = 0; firstRead = true; remember("folder", d); await watch(); await poll(); render();
+  root = d; seen = {}; gameAt = 0; loads = []; forgetHerds(); lastSave = 0; firstRead = true; remember("folder", d); await watch(); await poll(); render();
 }
 document.getElementById("connect").onclick = async () => {
   if (example) return location.reload();
@@ -78,9 +86,9 @@ document.getElementById("connect").onclick = async () => {
 };
 document.getElementById("folderInput").onchange = async e => { // browsers without folder access: read once
   const files = [...e.target.files]; let added = 0; problem = "";
-  for (const name of [...FILES, QUEST_FILE]) {
+  for (const name of [...FILES, QUEST_FILE, GOT_FILE]) {
     const f = files.find(x => x.name === name && !/\/slots\//.test(x.webkitRelativePath));
-    if (!f) { if (!EXTRA.includes(name) && name !== QUEST_FILE) problem = "No save files in that folder"; continue; }
+    if (!f) { if (!EXTRA.includes(name) && name !== QUEST_FILE && name !== GOT_FILE) problem = "No save files in that folder"; continue; }
     try { added += await ingest(name, f); } catch { problem = `Couldn't read ${name}`; }
   }
   e.target.value = ""; lastRead = Date.now(); if (added || touched) { touched = false; save(); } render(); status(); announce(fresh.splice(0), false);

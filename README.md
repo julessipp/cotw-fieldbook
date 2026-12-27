@@ -21,7 +21,7 @@ It's a web page. There's nothing to install and no account.
 | **Missions** | Every step and your progress, rewards, what unlocks what, and conditions the game doesn't mention |
 | **Great Ones** | How each hunt is going |
 | **History** | Harvests with their harvest check, sessions, and trophies with their place in the lodge |
-| **Spoilers** *(off by default)* | Living animals, groups, unfound zones and a live feed |
+| **Spoilers** *(off by default)* | Living animals, groups, unfound zones, places and collectables, and a live feed |
 
 ## How to use it
 

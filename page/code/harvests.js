@@ -1,6 +1,7 @@
 /* =====================================================================
    TURNING SAVE DATA INTO KILLS
    ===================================================================== */
+let gameAt = 0, loads = []; // when the game was started, and the map loads the folder still shows, as [time, map]
 let mapAt = 0, lookedAt = 0, mapSign = 0; // when the current map was loaded, when the page last looked, and the first save since a session started on a map loaded before it
 let currentMap = null, fresh = [], touched = false; // fresh: kills to announce, touched: stored kills that gained details
 // Seconds between a log entry and a lodge entry if they look like the same harvest, otherwise Infinity.
@@ -159,7 +160,8 @@ function questSteps(was, now) {
   }
 }
 // Files the game writes while someone just walks around: the uncovered map, statistics, missions and so on. Here only their time is looked at.
-const signFiles = () => ["statistics_adf", QUEST_FILE, "regions_adf", "achievements_adf", "collectibles_adf", ...(MAPS[currentMap] ? [`adf_fog_of_war_data_faster_${currentMap}`] : [])];
+const signFiles = () => ["statistics_adf", QUEST_FILE, "regions_adf", "achievements_adf", ...(MAPS[currentMap] ? [`adf_fog_of_war_data_faster_${currentMap}`] : [])];
+const START_FILE = "health_component_manager_adf"; // written a few seconds after the game starts, and not again until the next time
 let finds = []; // places found or visited just now, as [map, id, state], until sessionTick() gives them to a session
 // Spots packed as 18 bits each: the column and row on a grid of 16 m. limit: only the first ones.
 function unpackCells([n, text], [cx, cz], limit = n) {
@@ -170,6 +172,14 @@ function fromIcons(m, root) {
   const out = Object.fromEntries((root.IconData || []).map(i => [Math.floor(i.Id / 2 ** 32), i.State])), was = db.icons?.[m]; if (JSON.stringify(out) === JSON.stringify(was)) return false;
   if (was) for (const [id, s] of Object.entries(out)) if (s > (was[id] ?? 0)) finds.push([m, +id, s]); // new since the last look
   db.icons = { ...db.icons, [m]: out }; return true;
+}
+// The antler sheds and artifacts the player picked up and the challenge circles they hit, on all maps, by the upper half of their id. The file lists much more, such as opened outposts: the map's own icons have those. A few exist twice in the game, so either number counts.
+const GOT_FILE = "collectibles_adf";
+function fromCollected(root) {
+  const all = new Set((root.Collectables || []).map(i => Math.floor(i / 2 ** 32))), out = [], now = [], had = new Set(db.got);
+  for (const m in PLACES) for (const [id, kind, , , , twin] of PLACES[m]) if (isItem(kind) && (all.has(id) || all.has(twin))) { out.push(id); if (!had.has(id)) now.push([+m, id, 2]); }
+  if (db.got && JSON.stringify(out) === JSON.stringify(db.got)) return false;
+  if (db.got) finds.push(...now); db.got = out; return true;
 }
 
 // Spoilers: every animal alive on a map. Only read when the player turned spoilers on and is looking at them.

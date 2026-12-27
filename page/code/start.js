@@ -6,7 +6,7 @@ $("welcome").addEventListener("click", e => { const b = e.target.closest("button
 
 // A made-up season, always the same, worked out from the page's own tables. It only lives in memory.
 function exampleData() {
-  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, any = l => l[Math.floor(rnd() * l.length)], DAY = 86400, now = Math.floor(Date.now() / 1000), out = { kills: [], removed: [], owned: [0, 1, 2, 6, 9], aliases: {}, since: 0, savedAt: 0, run: 0, plays: [], ends: [], zones: {}, icons: {}, missions: {}, sess: [], feed: undefined }, maps = [1, 0, 1, 2, 1, 9, 0, 1, 6, 0, 1, 9, 1, 0, 1], later = new Set(["coyote", "roosevelt_elk", "canada_goose", "eu_bison", "mountain_goat"]); // those are still missing
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, any = l => l[Math.floor(rnd() * l.length)], DAY = 86400, now = Math.floor(Date.now() / 1000), out = { kills: [], removed: [], owned: [0, 1, 2, 6, 9], aliases: {}, since: 0, savedAt: 0, run: 0, plays: [], ends: [], zones: {}, icons: {}, got: [], missions: {}, sess: [], feed: undefined }, maps = [1, 0, 1, 2, 1, 9, 0, 1, 6, 0, 1, 9, 1, 0, 1], later = new Set(["coyote", "roosevelt_elk", "canada_goose", "eu_bison", "mountain_goat"]); // those are still missing
   const near = m => { const p = any(PLACES[m].filter(p => p[1] < 3)); return [Math.round(p[2] + (rnd() - .5) * 1100), Math.round(p[3] + (rnd() - .5) * 1100)]; };
   const beast = (sp, m, time, great) => {
     const d = DETAILS[sp], male = great || rnd() < .6, own = d[male ? "m" : "f"] || d.m, q = rnd() ** .8, furs = d.furs.filter(f => (great ? f[4] : f[2] && !f[4]) && (!f[1] || f[1] === (male ? 1 : 2))); let x = rnd() * furs.reduce((a, f) => a + f[2], 0); const fur = great ? any(furs) : furs.find(f => (x -= f[2]) <= 0) || furs[0];
@@ -16,9 +16,9 @@ function exampleData() {
   // What was found: places, need zones on the game's own spots, and missions in the order they unlock.
   const spots = m => unpackCells(ZONE_DATA[m].cells[0], ZONE_DATA[m].corner, 400);
   for (const m of new Set(maps)) {
-    out.icons[m] = Object.fromEntries(PLACES[m].filter(() => rnd() < .6).map(p => [p[0], p[1] < 2 ? 2 : rnd() < .2 ? 0 : rnd() < .5 ? 2 : 1])); const at = spots(m), list = [];
+    out.icons[m] = Object.fromEntries(PLACES[m].filter(p => !isItem(p[1]) && rnd() < .6).map(p => [p[0], p[1] < 2 ? 2 : rnd() < .2 ? 0 : rnd() < .5 ? 2 : 1])); const at = spots(m), list = [];
     for (const sp of MAPS[m].species) for (const [type, from, to] of [[1, 4, 8], [2, 12, 16], [3, 20, 24], [2, 8, 12]]) if (rnd() < .62) { const [x, z] = any(at); list.push({ id: list.length + 1, gid: SPECIES[sp].id, type, from, to, x, z, seen: now - Math.floor(rnd() * 40 * DAY) }); }
-    out.zones[m] = { list, gone: [] }; const mine = out.missions[m] = {}, want = { 1: 41, 0: 26, 2: 9, 9: 6, 6: 4 }[m], ready = q => !mine[q[0]] && q[6].every(n => mine[n] === 1) && (!q[8].length || q[8].some(n => mine[n] === 1));
+    out.got.push(...PLACES[m].filter(p => isItem(p[1])).filter((p, i) => i % 5 < 2).map(p => p[0])); out.zones[m] = { list, gone: [] }; const mine = out.missions[m] = {}, want = { 1: 41, 0: 26, 2: 9, 9: 6, 6: 4 }[m], ready = q => !mine[q[0]] && q[6].every(n => mine[n] === 1) && (!q[8].length || q[8].some(n => mine[n] === 1));
     for (let q; Object.keys(mine).length < want && (q = MISSIONS[m].find(ready));) mine[q[0]] = 1;
     for (const q of MISSIONS[m].filter(ready).slice(0, 3)) { const go = q[7].length > 1 ? 1 : 0; mine[q[0]] = Object.fromEntries(q[7].slice(0, go + 1).map(([s, , need], i) => [s, i < go ? [need, 4] : [Math.floor(need * rnd()), 2]])); }
   }

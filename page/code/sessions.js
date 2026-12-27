@@ -4,7 +4,7 @@
 const SESSION_GAP = 90 * 60, SESSION_QUIET = 20 * 60, CLOSING = 10 * 60;
 const running = () => { const s = db.sess.at(-1); return s && !s.end ? s : null; };
 const playedSince = t => db.kills.some(k => k.src !== "manual" && k.time > t);
-const ended = () => { const e = db.sess.at(-1)?.end || 0; return e > 0 && lastSave / 1000 < e + CLOSING && !playedSince(e); }; // ended, and not playing again since
+const ended = () => { const e = db.sess.at(-1)?.end || 0; return e > 0 && lastSave / 1000 < e + CLOSING && gameAt <= e && !playedSince(e); }; // ended, and not playing again since
 const sessionButton = both => running() ? `<button data-act="endsession" class="stop" title="Use it just before you close the game">End session</button>${both ? '<button data-act="startsession" title="Ends this one and starts the next">New session</button>' : ""}` : '<button data-act="startsession" title="Everything you harvest from now on counts for this session. It also starts by itself when you play.">Start session</button>';
 // Closes a session. One that started by itself, lasted under 2 minutes and has nothing in it isn't worth a line.
 const nothingIn = s => !s.found?.length && !s.quests?.length && !db.kills.some(k => k.src !== "manual" && k.time >= s.start && k.time <= s.end) && !Object.values(db.zones || {}).some(z => z.list.some(z => z.seen >= s.start && z.seen <= s.end + 600));
@@ -24,21 +24,21 @@ async function endSession() {
   save(); render(); status();
 }
 function resumeSession() { const s = db.sess.at(-1); if (s) delete s.end; save(); render(); status(); }
-// A session the player forgot to end stops at its last save: once the game hasn't saved for 90 minutes, or when the next save is more than 6 hours later (the page was closed).
+// A session the player forgot to end stops at its last save: once the game hasn't saved for 90 minutes, or when the page was closed and the game was started again more than 90 minutes later, or next saved more than 6 hours later.
 function sessionTick() {
   if (!dir || !lastSave) return;
   const t = Math.floor(lastSave / 1000), now = Math.floor(Date.now() / 1000); let s = running(), moved = false, changed = false;
   if (s) {
-    const seen = Math.max(s.start, s.last || 0), away = t - seen > 6 * 3600;
+    const seen = Math.max(s.start, s.last || 0), away = gameAt - seen > SESSION_GAP || t - seen > 6 * 3600;
     if (!away) { if (t - seen >= 60) { s.last = t; moved = true; } changed = trackMap(s, seen); }
     if (away || now - Math.max(seen, t) > SESSION_GAP) { closeSession(s, away ? seen : Math.max(seen, t), "forgot"); s = null; changed = true; }
   }
-  // The game saved something: a session starts. It counts from when the map was loaded, or from the first harvest of this stretch.
-  const from = Math.max(db.sessEnd || 0, db.sess.at(-1)?.end || 0, db.byHand), closing = db.sessEnd && t < db.sessEnd + CLOSING && !playedSince(db.sessEnd);
+  // The game saved something: a session starts. It counts from when the game was started, else from when the map was loaded, or from the first harvest of this stretch.
+  const from = Math.max(db.sessEnd || 0, db.sess.at(-1)?.end || 0, db.byHand), closing = db.sessEnd && t < db.sessEnd + CLOSING && gameAt <= db.sessEnd && !playedSince(db.sessEnd);
   if (!s && !ended() && t > from + 60 && !closing) {
-    let start = mapAt > from && mapAt < t && t - mapAt < 12 * 3600 ? mapAt : t;
+    let start = gameAt > from && gameAt <= t ? gameAt : mapAt > from && mapAt < t && t - mapAt < 12 * 3600 ? mapAt : t;
     for (const k of db.kills.filter(k => k.src !== "manual" && k.time > from).sort((a, b) => b.time - a.time)) if (start - k.time < SESSION_GAP) start = Math.min(start, k.time);
-    s = { start, last: t, auto: true }; mapSign = 0; db.sess = [...db.sess, s]; give(s); trackMap(s, start); changed = true;
+    s = { start, last: t, auto: true }; mapSign = 0; db.sess = [...db.sess, s]; give(s); mapsSince(s); trackMap(s, start); changed = true;
     if (now - t > SESSION_QUIET) closeSession(s, t, "quiet"); // the page wasn't open while it was played
   }
   if (finds.length || questNews.length) { s ||= ended() ? db.sess.at(-1) : null; if (s) { give(s); changed = true; } finds = []; questNews = []; } // the game often saves the last ones while it closes
@@ -46,8 +46,11 @@ function sessionTick() {
   if (moved || changed) save();
   if (changed && (tab === "history" || tab === "feed")) render();
 }
-// Which map was played when: s.maps holds [map, from], each until the next one or the end of the session, s.load the last load that's in it. The game writes the map's number when it loads one, and nothing when it's left.
+// Which map was played when: s.maps holds [map, from], each until the next one or the end of the session, s.load the last load that's in it. The game writes the map's number when it loads one, and again when it's left.
 // map is null while it isn't known: from the start until the game shows which map it's on, and when maps were loaded while the page was closed (seen: the last save before that).
+const onto = (list, m, at) => { const last = list.at(-1); if (at - last[1] < 60) last[0] = m; else if (last[0] !== m) list.push([m, at]); }; // under a minute is a loading screen or a wrong click
+// A new session's maps, from every load the folder still shows.
+function mapsSince(s) { const seen = loads.filter(l => l[0] >= s.start); if (!seen.length) return; s.maps = [[null, s.start]]; for (const [at, m] of seen) onto(s.maps, m, at); s.load = mapAt; }
 function trackMap(s, seen) {
   if (currentMap == null || !mapAt) return false;
   const now = Math.floor(Date.now() / 1000), was = JSON.stringify([s.maps, s.load]), list = s.maps ??= [[null, s.start]];
@@ -55,12 +58,12 @@ function trackMap(s, seen) {
     s.load = mapAt;
     if (mapAt >= s.start) {
       if (list.at(-1)[0] != null && mapAt - lookedAt > 120) { const to = Math.max(list.at(-1)[1], Math.min(seen, mapAt)); if (mapAt - to >= 60) list.push([null, to]); }
-      const last = list.at(-1); if (mapAt - last[1] < 60) last[0] = currentMap; else if (last[0] !== currentMap) list.push([currentMap, mapAt]); // under a minute is a loading screen or a wrong click
+      onto(list, currentMap, mapAt);
     }
   }
   // Started on a map loaded before: the game saves just before it loads a map too, so wait a minute for that first.
   const last = list.at(-1), saved = Math.floor(lastSave / 1000);
-  if (last[0] == null && mapAt <= last[1] && saved >= last[1]) { mapSign ||= saved; if (now - mapSign > 60) last[0] = currentMap; }
+  if (last[0] == null && mapAt <= last[1] && mapAt >= gameAt && saved >= last[1]) { mapSign ||= saved; if (now - mapSign > 60) last[0] = currentMap; }
   return JSON.stringify([s.maps, s.load]) !== was;
 }
 function give(s) { const all = new Map((s.found || []).map(f => [f[0] + ":" + f[1], f])); for (const f of finds) if (!(all.get(f[0] + ":" + f[1])?.[2] > f[2])) all.set(f[0] + ":" + f[1], f); if (all.size) s.found = [...all.values()]; finds = [];
@@ -78,10 +81,13 @@ function sessionQuests(s) {
   }
   return x;
 }
-// Found places in words, such as "Balmont Outpost visited" and "3 hunting stands found".
-function foundText(found = []) {
-  const named = [], count = {}; for (const [m, id, s] of found) { const p = (PLACES[m] || []).find(p => p[0] === id); if (!p) continue; const been = beenTo(p[1], s), how = been ? beenWord(p[1]) : "found", name = p[4]; if (name && been) named.push(name); else { const k = PLACE_KINDS[p[1]]; (count[p[1] + how] ??= { n: 0, k, how }).n++; } }
-  return [...named, ...Object.values(count).map(({ n, k, how }) => `${n} ${k[n === 1 ? 0 : 1].toLowerCase()} ${how}`)];
+// Found places by map and kind: the names of those visited, and how many others were found, built, taken or hit.
+function foundPlaces(found = []) {
+  const out = []; for (const [m, id, s] of found) {
+    const p = (PLACES[m] || []).find(p => p[0] === id); if (!p) continue; const [, kind, , , name] = p, been = beenTo(kind, s); let g = out.find(g => g.m === m && g.kind === kind); if (!g) out.push(g = { m, kind, names: [], counts: {} });
+    if (name && been && !isItem(kind)) g.names.push(name); else { const how = been ? beenWord(kind) : "found"; g.counts[how] = (g.counts[how] || 0) + 1; }
+  }
+  return out.sort((a, b) => a.kind - b.kind);
 }
 function sessions() {
   const own = db.kills.filter(k => k.src !== "manual"), out = [], old = own.filter(k => k.time < db.byHand);
@@ -128,17 +134,22 @@ function timeline(s) {
 const sessOpen = new Map();
 function sessionList() {
   const all = sessions().reverse(), kills = all.reduce((a, s) => a + s.kills.length, 0); if (!all.length) return "<p>No sessions yet. One starts by itself when you play, or when you press Start session.</p>";
-  const isFirst = firsts(), done = all.reduce((a, s) => a + sessionQuests(s).done.length, 0); return `<p class="counts">${countFact(all.length, "session")}${countFact(kills, "kill")}${done ? countFact(done, "mission done", "missions done") : ""}<span>Played <b>${span({ start: 0, last: all.reduce((a, s) => a + s.last - s.start, 0) }) || "under a minute"}</b></span></p><div class="sesslist">${all.map((s, i) => sessionCard(s, i === 0, isFirst)).join("")}</div>`;
+  const isFirst = firsts(), done = all.reduce((a, s) => a + sessionQuests(s).done.length, 0), days = Map.groupBy ? Map.groupBy(all, dayOf) : all.reduce((o, s) => o.set(dayOf(s), [...(o.get(dayOf(s)) || []), s]), new Map()), played = list => span({ start: 0, last: list.reduce((a, s) => a + s.last - s.start, 0) }) || "under a minute";
+  return `<p class="counts">${countFact(all.length, "session")}${countFact(kills, "kill")}${done ? countFact(done, "mission done", "missions done") : ""}<span>Played <b>${played(all)}</b></span></p><div class="sesslist">${[...days].map(([day, list]) => `<h3 class="sday">${esc(day)}<span class="facts">${list.length > 1 ? countFact(list.length, "session") : ""}<span>${played(list)}</span></span></h3>${list.map(s => sessionCard(s, s === all[0], isFirst)).join("")}`).join("")}</div>`;
 }
+const dayOf = s => new Date(s.start * 1000).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+// One session: what counts in a line, then a block for each thing that happened, in the colour its number has in the line.
 function sessionCard(s, newest, isFirst) {
-  const n = s.kills.length, x = sessionStats(s, isFirst), last = db.sess.at(-1), canResume = s.own && !s.live && last.start === s.start && Date.now() / 1000 - last.end < SESSION_QUIET, day = new Date(s.start * 1000).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
-  const raw = (name, list) => list.length ? `<dt>${name}</dt><dd>${list.map(v => `<span>${v}</span>`).join("")}</dd>` : "", line = (name, list) => raw(name, list.map(esc)), qs = sessionQuests(s), route = stretches(s);
-  const quests = raw("Missions done", qs.done) + raw("Earned", [qs.cash && `<b>${plenty(qs.cash)}</b> cash`, qs.xp && `<b>${plenty(qs.xp)}</b> XP`, ...qs.items.map(i => `<b>${esc(i)}</b>`)].filter(Boolean)) + raw("New missions", qs.fresh) + raw("Moved forward", qs.moved);
-  const rows = s.kills.map(k => `<li><span class="soft">${clockTime(k.time)}</span><span>${killSpecies(k) ? `<button class="link" data-coll="${killSpecies(k)}" data-who="">${esc(spName(killSpecies(k)))}</button>` : spName(null)} ${sexIcon(k.male)}</span><span>${medalScore(k)}</span><span>${furCell(k)}</span><span class="soft">${k.dist ? k.dist.toFixed(0) + " m" : ""}</span>${k.at ? `<button class="link" data-onmap="${k.map}" data-kill="${esc(k.id)}">On the map</button>` : "<span></span>"}</li>`).join("");
-  return `<details class="note session" data-start="${s.start}"${sessOpen.get(s.start) ?? newest ? " open" : ""}><summary><span class="facts"><b>${s.live ? "Running now" : day}</b><span>${s.live ? `Since ${clockTime(s.start)}` : `${clockTime(s.start)}${span(s) ? ` to ${clockTime(s.last)}` : ""}`}</span>${span(s) ? `<span>${span(s)}</span>` : ""}<span><b>${n}</b> ${noun(n, "kill")}</span>${s.found?.length ? countFact(s.found.length, "place") : ""}${x.zones ? countFact(x.zones, "need zone") : ""}${qs.done.length ? countFact(qs.done.length, "mission done", "missions done") : qs.steps ? countFact(qs.steps, "mission step") : ""}${x.best && x.best.tier !== "none" ? `<span>${medal(x.best.tier)}</span>` : ""}</span>${timeline(s)}</summary>
-  ${n ? `<ul class="skills">${rows}</ul>` : `<p class="soft">Nothing harvested${s.live ? " yet" : ""}.</p>`}${n || x.zones || quests || s.found?.length || route.length > 2 || newest && feed.down ? `<dl>${route.length > 2 ? raw("Route", route.map(p => `${clockTime(p.from)} <b>${p.m == null ? "Not known" : esc(mapName(p.m))}</b>`)) : ""}${quests}${line("Places", foundText(s.found))}${line("New species", x.species)}${line("New furs", x.furs)}${line("New medals", x.medals)}
-  ${x.far?.dist ? `<dt>Longest shot</dt><dd><span>${x.far.dist.toFixed(0)} m</span><span>${esc(spName(killSpecies(x.far)))}</span></dd>` : ""}${x.zones ? `<dt>Need zones</dt><dd>${x.zones} found</dd>` : ""}${newest && feed.down ? `<dt>Not collected</dt><dd class="warn">${feed.down} still on the ground when the game last saved</dd>` : ""}</dl>` : ""}
-  ${!s.live ? `<div class="row">${canResume ? '<button data-act="resumesession">Not finished, continue it</button>' : ""}<button data-delsess="${s.start}" title="Only the session goes. Its harvests stay.">Remove session</button></div>` : ""}</details>`;
+  const n = s.kills.length, x = sessionStats(s, isFirst), last = db.sess.at(-1), canResume = s.own && !s.live && last.start === s.start && Date.now() / 1000 - last.end < SESSION_QUIET, qs = sessionQuests(s), route = stretches(s), down = newest && feed.down, places = foundPlaces(s.found), maps = [...new Set(places.map(p => p.m))];
+  const raw = (name, list) => list.length ? `<dt>${name}</dt><dd>${list.map(v => `<span>${v}</span>`).join("")}</dd>` : "", block = (cls, title, body) => body ? `<div class="blk ${cls}"><h4>${title}</h4>${body}</div>` : "", of = (cls, n, ...words) => n ? countFact(n, ...words).replace("<span", `<span class="${cls}"`) : "";
+  const quests = raw("Done", qs.done) + raw("Earned", [qs.cash && `<b>${plenty(qs.cash)}</b> cash`, qs.xp && `<b>${plenty(qs.xp)}</b> XP`, ...qs.items.map(i => `<b>${esc(i)}</b>`)].filter(Boolean)) + raw("New", qs.fresh) + raw("Moved forward", qs.moved);
+  const tags = k => { const f = isFirst.get(k) || {}; return [f.species && "New species", f.fur && !f.species && "New fur", f.medal && "First " + TIER_NAME[k.tier].toLowerCase(), n > 1 && k === x.far && k.dist && "Longest shot"].filter(Boolean).map(t => `<span class="chip">${t}</span>`).join(" "); };
+  const rows = s.kills.map(k => `<li><span class="soft">${clockTime(k.time)}</span><span>${killSpecies(k) ? `<button class="link" data-coll="${killSpecies(k)}" data-who="">${esc(spName(killSpecies(k)))}</button>` : spName(null)} ${sexIcon(k.male)}</span><span>${medalScore(k)}</span><span>${furCell(k)}</span><span class="soft">${k.dist ? k.dist.toFixed(0) + " m" : ""}</span>${k.at ? `<button class="link" data-onmap="${k.map}" data-kill="${esc(k.id)}">On the map</button>` : "<span></span>"}<span class="tags">${tags(k)}</span></li>`).join("");
+  const kindRow = ({ kind, names, counts }) => `<li>${placeIcon({ kind })}<span class="soft">${PLACE_KINDS[kind][names.length + Object.values(counts).reduce((a, n) => a + n, 0) === 1 ? 0 : 1]}</span><span class="facts">${names.map(v => `<span class="nm">${esc(v)}</span>`).join("")}${Object.entries(counts).map(([how, n]) => fact(n, how)).join("")}</span></li>`;
+  const placeRows = maps.map(m => `${maps.length > 1 ? `<p class="key" style="${mapTone(m)}">${esc(mapName(m))}</p>` : ""}<ul class="kinds">${places.filter(p => p.m === m).map(kindRow).join("")}</ul>`).join("") + (x.zones ? `<ul class="kinds"><li>${needIcon(1)}<span class="soft">Need zones</span><span class="facts">${fact(x.zones, "found")}</span></li></ul>` : "");
+  return `<details class="note session" data-start="${s.start}"${sessOpen.get(s.start) ?? newest ? " open" : ""}><summary><span class="facts"><b class="at">${s.live ? `Running since ${clockTime(s.start)}` : `${clockTime(s.start)}${span(s) ? ` to ${clockTime(s.last)}` : ""}`}</b>${span(s) ? `<span>${span(s)}</span>` : ""}${n ? of("s-kill", n, "kill") : "<span><b>0</b> kills</span>"}${of("s-quest", qs.done.length, "mission done", "missions done") || of("s-quest", qs.steps, "mission step")}${of("s-place", s.found?.length, "place")}${of("s-place", x.zones, "need zone")}${x.best && x.best.tier !== "none" ? `<span>${medal(x.best.tier)}</span>` : ""}</span>${timeline(s)}</summary>
+  <div class="blks">${route.length > 2 ? block("b-route", "Route", `<p class="facts">${route.map(p => `<span>${clockTime(p.from)} <b>${p.m == null ? "Not known" : esc(mapName(p.m))}</b></span>`).join("")}</p>`) : ""}${block("b-kill", "Harvests", (n ? `<ul class="skills">${rows}</ul>` : "") + (down ? `<p class="warn">${down} still on the ground when the game last saved</p>` : ""))}${block("b-quest", "Missions", quests && `<dl>${quests}</dl>`)}${block("b-place", "Places", placeRows)}</div>
+  ${!s.live ? `<div class="row">${canResume ? '<button data-act="resumesession">Not finished, continue it</button>' : ""}<button class="link soft" data-delsess="${s.start}" title="Only the session goes. Its harvests stay.">Remove session</button></div>` : ""}</details>`;
 }
 function tellSession(one, forgot) {
   const s = sessions().find(s => s.own && s.start === one.start), qs = sessionQuests(s), n = (l, w) => l.length ? `${l.length} new ${w}${l.length === 1 || w === "species" ? "" : "s"}` : "", x = sessionStats(s), time = span(s), kills = s.kills.length;

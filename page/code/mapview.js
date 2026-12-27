@@ -17,7 +17,7 @@ function showView(svg, v) {
   shown = v; const scale = v.s / side(svg); svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.s} ${v.s}`);
   const long = [5000, 2000, 1000, 500, 200, 100, 50].find(m => m / scale <= 90), bar = svg.parentNode.querySelector(".scale") || svg.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "scale" })); bar.style.width = long / scale + "px"; bar.textContent = long < 1000 ? long + " m" : long / 1000 + " km";
   const far = tab === "zones" && scale > 7, crowd = svg.querySelectorAll(".pt").length > 200 ? ".small,.unknown,.pt" : ".small,.unknown"; // smaller marks when zoomed out, or they cover the map
-  for (const g of svg.querySelectorAll(".mark")) g.setAttribute("transform", `translate(${g.dataset.x} ${g.dataset.z}) scale(${scale * (g.classList.contains("on") ? 1.35 : far && !g.dataset.cluster ? g.matches(crowd) ? .62 : g.matches(".pl,.kl,.qu") ? .8 : 1 : 1)})`);
+  for (const g of svg.querySelectorAll(".mark")) g.setAttribute("transform", `translate(${g.dataset.x} ${g.dataset.z}) scale(${scale * (g.classList.contains("on") ? 1.35 : far && !g.dataset.cluster ? g.matches(crowd) ? .62 : g.matches(".pl,.kl,.qu,.it") ? .8 : 1 : 1)})`);
   placePop(svg, v, scale);
 }
 function fitZones() {
@@ -60,11 +60,12 @@ let popTop = 0; // how far the pop-up is scrolled, kept when the page redraws
 const popZones = m => tab === "spoilers" ? (spoil.here || []).map(k => herds[m]?.groups.find(g => g.key === k)).map(g => g && groupNow(g)).filter(Boolean) : (zone.pick || []).map(k => onMap.get(k)).filter(Boolean);
 function zonePop(m) {
   if (tab === "spoilers") return hereList(m);
-  const list = popZones(m); if (!list.length) return ""; const one = list.length === 1, order = ["quest", "place", "kill", "group", "zone"]; const top = list[0]; list.sort((a, b) => (b === top) - (a === top) || (b.sort === top.sort) - (a.sort === top.sort) || order.indexOf(a.sort) - order.indexOf(b.sort)); // what was clicked comes first
+  const list = popZones(m); if (!list.length) return ""; const one = list.length === 1, order = ["quest", "place", "item", "kill", "group", "zone"]; const top = list[0]; list.sort((a, b) => (b === top) - (a === top) || (b.sort === top.sort) - (a.sort === top.sort) || order.indexOf(a.sort) - order.indexOf(b.sort)); // what was clicked comes first
   const link = (sp, who = "") => SPECIES[sp] ? `<button class="link" data-coll="${sp}" data-who="${who}">${esc(spName(sp))}</button>` : "Unknown animal", line = (icon, text, facts) => `<div class="zone">${icon}<span>${text}<span class="facts">${facts.filter(Boolean).map(f => `<span>${f}</span>`).join("")}</span></span></div>`, use = z => clock != null && activeAt(z, clock) ? ' <span class="chip r1">now</span>' : "";
   const show = {
     zone: z => line(`<span class="dot n-${needOf(z.type)[1]}">${needIcon(z.type)}</span>`, `${link(z.sp)}, ${needOf(z.type)[0].toLowerCase()}${use(z)}${z.found && layer("other") ? ' <span class="chip r2">found</span>' : ""}${pressureChip(m, z)}`, [`${during(z)}`, z.animals && `${count(z.animals, "animal")}`, one && wayTo(z)]),
     place: p => line(`<span class="dot pl${p.been ? " been" : ""}">${placeIcon(p)}</span>`, `<b>${esc(placeName(p))}</b>`, [!p.asked && p.title && PLACE_KINDS[p.kind][0], placeState(p)[0].toUpperCase() + placeState(p).slice(1), one && wayTo(p)]),
+    item: p => line(`<span class="dot it">${placeIcon(p)}</span>`, `<b>${esc(placeName(p))}</b>`, [p.title && PLACE_KINDS[p.kind][0], one && wayTo(p)]),
     quest: ({ q, s, ...z }) => line('<span class="dot qu">!</span>', `<b>${esc(q.name)}</b>`, [esc(s.text), s.need > 1 && `<b>${s.done} / ${s.need}</b>`, ...s.also, one && wayTo(z), `<button class="link" data-goquest="${q.id}">See the mission</button>`]),
     kill: ({ k, ...z }) => line("", `${link(killSpecies(k))} ${sexIcon(k.male)} ${medalScore(k)}`, [`Harvested ${when(k.time)}`, k.weight && k.weight.toFixed(0) + " kg", k.dist && `Shot from ${k.dist.toFixed(0)} m`, one && wayTo(z)]),
     group: ({ g, ...z }) => line('<i class="sw sw-herds"></i>', `${link(g.sp, g.key)} ${groupSexes(g)} <span class="notes">${groupNotes(g)}</span>`, [z.rough ? `Somewhere within ${z.rough} m of here` : `${needOf(z.type)[0]} ${during(z)}`, one && wayTo(z), `<button class="link" data-goherd="${g.key}">See the group</button>`]) + (one ? collBar(g.sp, g.animals, g.key) : "") };
