@@ -1270,8 +1270,8 @@ function progress(m, kills = counted()) {
   const got = new Map();
   for (const k of kills) {
     const sp = killSpecies(k);
-    if (!sp || (m !== "all" && k.map !== +m) || !list.includes(sp)) continue;
-    const g = got.get(sp) || { n: 0, m: 0, f: 0, best: null, medals: {}, furs: new Map(), score: 0, weight: 0, dist: 0 }; g.n++; if (k.male != null) k.male ? g.m++ : g.f++;
+    if (!sp || (m !== "all" && k.map !== +m && db.perMap) || !list.includes(sp)) continue;
+    const g = got.get(sp) || { on: new Set(), n: 0, m: 0, f: 0, best: null, medals: {}, furs: new Map(), score: 0, weight: 0, dist: 0 }; g.n++; g.on.add(k.map); if (k.male != null) k.male ? g.m++ : g.f++;
     const better = !g.best || TIERS.indexOf(k.tier) < TIERS.indexOf(g.best.tier) || (k.tier === g.best.tier && (k.score || 0) > (g.best.score || 0));
     if (better) g.best = k;
     g.medals[k.tier] = (g.medals[k.tier] || 0) + 1;
@@ -1353,7 +1353,7 @@ function cards() {
     const g = got.get(k), s = SPECIES[k], img = pic(k) ? `<img src="${pic(k)}" alt="" width="480" height="240" loading="lazy">` : "";
     if (!g) return `<div class="cell"><button class="card miss" data-animal="${k}">${img}<span><b>${esc(spName(k))}</b><i>Class ${s.cls}, not harvested</i></span></button>${wikiLink(k, spName(k))}</div>`;
     const cups = trophiesOf(k), up = cups.filter(t => t.hall).length, won = goalsOf(k).filter(t => g.medals[t]), [furs, allFurs] = furCount(k, g), [great, allGreat] = greatCount(k, g);
-    return `<div class="cell"><button class="card" data-animal="${k}">${cups.length ? `<span class="badge" title="${cups.length === 1 ? "1 trophy" : cups.length + " trophies"}, ${up} on display">${icon("cup")} ✓${cups.length > 1 ? " " + cups.length : ""}</span>` : ""}${img}<span><b>${esc(spName(k))}</b><i>${medal(g.best.tier)}${g.best.score ? " " + g.best.score.toFixed(1) : ""}</i><i>Class ${s.cls}, ${g.n} harvested ${sexes(g)}</i>${allFurs ? `<i>Furs ${furs}/${allFurs}${allGreat ? `, Great One ${great}/${allGreat}` : ""}</i>` : ""}
+    return `<div class="cell"><button class="card" data-animal="${k}">${cups.length ? `<span class="badge" title="${cups.length === 1 ? "1 trophy" : cups.length + " trophies"}, ${up} on display">${icon("cup")} ✓${cups.length > 1 ? " " + cups.length : ""}</span>` : ""}${img}<span><b>${esc(spName(k))}</b><i>${medal(g.best.tier)}${g.best.score ? " " + g.best.score.toFixed(1) : ""}</i><i>Class ${s.cls}, ${g.n} harvested ${sexes(g)}</i>${map === "all" || g.on.has(+map) ? "" : `<i>From ${g.on.size === 1 ? esc(mapName([...g.on][0])) : g.on.size + " other maps"}</i>`}${allFurs ? `<i>Furs ${furs}/${allFurs}${allGreat ? `, Great One ${great}/${allGreat}` : ""}</i>` : ""}
       <i class="goals" role="img" aria-label="Medals so far: ${won.map(t => TIER_NAME[t]).join(", ") || "none"}">${goalsOf(k).map(t => `<span class="${g.medals[t] ? "m-" + t : "off"}">${icon(ICONS[t] ? t : "medal")}</span>`).join("")}</i></span></button>${wikiLink(k, spName(k))}</div>`;
   }).join("");
   const filtered = q || filter.cls || filter.tier || (map === "all" && filter.own);
@@ -2086,6 +2086,7 @@ function settings() {
   <div class="note"><h3>Runs</h3><p>Start a run whenever you start a new game. A run lasts until the next one starts, and you can switch between them above the map list. No harvest is ever deleted.</p>${runs().map(r => `<div class="row" style="margin-bottom:8px"><input id="rn${r.id}" data-runname="${r.id}" value="${esc(r.name)}" aria-label="Run name"><input id="rs${r.id}" type="datetime-local" data-runstart="${r.id}" value="${local(r.start)}" aria-label="Start of ${esc(r.name)}"><span>${db.kills.filter(k => runOf(k) === r.id).length} harvests</span><button data-delrun="${r.id}">Remove run</button></div>`).join("")}<button data-act="newRun">Start a new run now</button></div>
   <div class="note"><h3>New harvests</h3><p>A message appears when a harvest comes in. The sound lets you notice it while you play. Browsers only allow it after you've clicked somewhere on the page once.</p><label class="row"><input type="checkbox" id="sound"${db.sound ? " checked" : ""}> Play a sound</label></div>
   <div class="note"><h3>Maps you own</h3><p>Every map stays visible. This only decides which group it's listed in.</p><div class="owned">${Object.keys(MAPS).map(m => `<label class="row"><input type="checkbox" data-own="${m}"${db.owned.includes(+m) ? " checked" : ""}> ${esc(MAPS[m].name)}</label>`).join("")}</div></div>
+  <div class="note"><h3>Collection of a map</h3><p>An animal counts on every map it lives on, wherever you harvested it. For a harder collection, turn this on: then each map starts from zero and needs its own harvests, medals and furs. "Every species" always counts all maps.</p><label class="row"><input type="checkbox" id="permap"${db.perMap ? " checked" : ""}> Only count harvests from that map</label></div>
   <div class="note"><h3>Example data</h3><p>${example ? "You're looking at a made-up season. None of it is saved." : "Look around with a made-up season. Your own data stays as it is, and comes back when you leave the example."}</p><div class="row"><button data-act="example">${example ? "Leave the example" : "Show example data"}</button></div></div>
   <details class="note"${db.spoilers ? " open" : ""}><summary>Spoilers</summary><p>Adds a quiet "Live animals" tab that can tell you which diamonds, Great Ones and rare furs are alive on a map, and where they live, and a "Live feed" of what appears, disappears and gets killed while you play. The map also gets layers with the need zones and places you haven't found, and the animals. Missions show the names, steps and rewards of the locked ones. This takes some of the surprise out of hunting.</p><label class="row"><input type="checkbox" id="spoilers"${db.spoilers ? " checked" : ""}> Show spoilers</label></details><p class="soft">A fan project, free for everyone. Parts of the materials used are property of Fatalist Development or its affiliates. All rights reserved. This material is not approved or endorsed by Fatalist Development AB or any of its affiliates.</p>`;
 }
@@ -2233,7 +2234,7 @@ function describe(k, list) {
   if (same.length && k.score > top("score")) bits.push("your best score for this animal");
   if (same.length && k.dist > top("dist")) bits.push(`your longest shot for this animal, ${k.dist.toFixed(0)} m`);
   if (k.tier === "greatone") return [`Great One! ${spName(sp)}`, bits.join(", ")];
-  const fresh = here.got.has(sp) && !same.some(x => x.map === k.map);
+  const fresh = here.got.has(sp) && !same.some(x => !db.perMap || x.map === k.map);
   return [fresh ? `New species: ${spName(sp)}, ${here.got.size}/${here.list.length} on ${MAPS[k.map].name}` : `New harvest: ${spName(sp)}`, bits.join(", ")];
 }
 function announce(list, loud) {
@@ -2357,6 +2358,7 @@ document.addEventListener("change", async e => {
   else if (t.id === "fcls") { filter.cls = t.value; render(); toCards(); }
   else if (t.id === "ftier") { filter.tier = t.value; render(); toCards(); }
   else if (t.id === "fown") { filter.own = t.checked; render(); toCards(); }
+  else if (t.id === "permap") { db.perMap = t.checked; save(); render(); }
   else if (t.id === "sound") { db.sound = t.checked; save(); if (t.checked) { wakeAudio(); await audio.resume(); chime(); } }
   else if (d.runname) { db.runs.find(r => r.id === +d.runname).name = t.value.trim() || "Run"; save(); render(); }
   else if (d.runstart) { const s = Math.floor(new Date(t.value).getTime() / 1000); if (Number.isFinite(s)) db.runs.find(r => r.id === +d.runstart).start = s; save(); render(); }
