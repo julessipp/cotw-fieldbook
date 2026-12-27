@@ -114,6 +114,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);c
 #toast{display:grid;gap:8px}#toast .row{margin-top:4px}
 .pip .fbar{position:sticky;top:0;z-index:1}.small .ev{grid-template-columns:38px 62px minmax(0,1.5fr) 58px minmax(0,1fr);gap:0 5px;white-space:nowrap}.small .ev>span{overflow:hidden;text-overflow:ellipsis}.small .ev b{font-family:"Segoe UI",system-ui,sans-serif;font-weight:600}.small .ev .more{grid-column:3/-1;color:var(--soft);white-space:normal}.small .ev>span:nth-child(n+5){display:block}
 .hunts{gap:10px}.hunt img{aspect-ratio:4/1}.hunt>div{padding:9px 12px 11px}.hunt .chips{margin-top:7px;gap:4px}
+.session summary .facts{max-width:calc(100% - 22px)}.tl{display:block;margin:9px 0 2px}.tl .bar{display:block;position:relative;height:10px;margin:0 5px 7px 0}.tl .bar>span{position:absolute;top:0;bottom:0;min-width:3px;background:linear-gradient(90deg,hsl(var(--h) 52% calc(42% + var(--l))),hsl(calc(var(--h) + 24) 58% calc(54% + var(--l))));box-shadow:inset 0 1px #fff3,inset 0 -1px #0003}.tl .bar>span:first-child{border-radius:99px 0 0 99px}.tl .bar>span.end{border-radius:0 99px 99px 0}.tl .bar>span.end:first-child{border-radius:99px}.tl .bar>span.gap{background:var(--line)}.tl .bar>i{position:absolute;top:50%;width:9px;height:9px;margin:-6.5px 0 0 -6.5px;box-sizing:content-box;border:2px solid var(--panel);border-radius:2px;background:currentColor;transform:rotate(45deg)}.tl .bar>i.m-none{width:5px;height:5px;margin:-4.5px 0 0 -4.5px}.session .tl .facts{gap:1px 22px}.session .tl .key{display:inline-flex;align-items:center;gap:7px}.tl .key::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:hsl(calc(var(--h) + 12) 56% calc(50% + var(--l)))}.tl .key.gap::before{background:var(--line)}
 #sesspick{position:absolute;top:8px;right:10px;padding:3px 8px;font-size:14px}.session{position:relative}.session dl{margin-bottom:0}.session>p{margin:10px 0 0!important}.note.session{max-width:none}.tiles{margin-bottom:14px}.tile{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;padding:7px 12px}.tile strong{font-size:17px}.tile h3{font-size:13px}.tile p{font-size:13px}
 .hist td{padding:3px 6px}.hist td select,.hist td button:not(.link){border-color:transparent;background-color:transparent}.hist tr:hover select,.hist tr:hover button,.hist td :focus-visible{border-color:var(--line)}@media (min-width:1300px){.hist td select{max-width:250px}}@media (min-width:1400px){.hist{overflow:visible}.hist th{position:sticky;top:var(--head,61px);z-index:1;background:var(--bg)}}
 @media (max-width:1150px){.fgrid{grid-template-columns:minmax(0,1fr)}.fgrid #zlist{max-height:55vh;height:auto}}
@@ -756,6 +757,7 @@ async function useHome(d) {
   await homeQueue; home = d; homeStamp = 0; homeDay = ""; remember("home", d); await syncHome(); homeChecked = true; render();
   if (homeState === "ok") toast([["History folder is on", `${db.kills.length} harvest${db.kills.length === 1 ? "" : "s"} in ${d.name}\\${HOME_FILE}. Every change is saved there.`]]);
 }
+let mapAt = 0, lookedAt = 0, mapSign = 0;
 let currentMap = null, fresh = [], touched = false;
 function gapIfSame(log, lodge) {
   const local = -60 * new Date(lodge.time * 1000).getTimezoneOffset(), late = log.time - lodge.time;
@@ -1111,7 +1113,7 @@ async function findSaveDir(d, depth = 3) {
 async function ingest(name, file) {
   if (name === "socialconfig") { changedOnline = readOverrides(await inflate(new Uint8Array(await file.arrayBuffer()).subarray(32))); return 0; }
   const data = await readSave(await file.arrayBuffer());
-  if (name === FILES[0]) { currentMap = data.Reserve; return 0; }
+  if (name === FILES[0]) { currentMap = data.Reserve; mapAt = Math.floor(file.lastModified / 1000); return 0; }
   if (name === FILES[3]) { if (fromZones(data)) touched = true; return 0; }
   if (name === FILES[4]) { if (Number.isFinite(data.TimeOfDay)) { clock = data.TimeOfDay; clockMoved = true; } feedDown(data.NumUnharvestedAnimals); for (const p of data.LastPlayerPositions_Memory?.ChainMemory || []) if (p.Value) { const [dx, dz] = ZONE_DATA[p.Key]?.offset || [0, 0]; me[p.Key] = { x: p.Value.X + dx, z: p.Value.Z + dz }; } return 0; }
   if (name === QUEST_FILE) { if (fromMissions(data)) touched = true; return 0; }
@@ -1959,15 +1961,15 @@ function closeSession(s, end, how) {
   if (idle) db.sess = db.sess.filter(x => x !== s); else if (how !== "quiet") tellSession(s, how === "forgot"); return !idle;
 }
 function startSession() {
-  const now = Math.floor(Date.now() / 1000), old = running(); if (old) closeSession(old, now);
-  db.sess = [...(db.sess || []), { start: now, last: now }]; save(); render(); status(); poll();
+  const now = Math.floor(Date.now() / 1000), old = running(), on = old?.maps?.at(-1)[0]; if (old) closeSession(old, now);
+  mapSign = 0; db.sess = [...(db.sess || []), { start: now, last: now, ...(on != null ? { maps: [[on, now]], load: old.load } : {}) }]; save(); render(); status(); poll();
 }
 async function endSession() {
   if (dir) await poll(); const s = running(); if (!s) return render(); if (!closeSession(s, Math.floor(Date.now() / 1000))) toast([["Session over: nothing harvested", "It lasted under 2 minutes, so it isn't kept."]]); save(); render(); status();
 }
 function resumeSession() { const s = (db.sess || []).at(-1); if (s) delete s.end; save(); render(); status(); }
 function sessionTick() {
-  if (!dir || !lastSave) return; const t = Math.floor(lastSave / 1000), now = Math.floor(Date.now() / 1000), again = () => { save(); if (tab === "history" || tab === "feed") render(); }; let s = running();
+  if (!dir || !lastSave) return; const t = Math.floor(lastSave / 1000), now = Math.floor(Date.now() / 1000), again = () => { save(); if (tab === "history" || tab === "feed") render(); }; let s = running(); const before = s ? Math.max(s.start, s.last || 0) : 0;
   if (s) {
     const seen = Math.max(s.start, s.last || 0), away = t - seen > 6 * 3600; if (!away && t - seen >= 60) { s.last = t; save(); }
     if (away || now - Math.max(seen, t) > SESSION_GAP) { closeSession(s, away ? seen : Math.max(seen, t), "forgot"); s = null; again(); }
@@ -1976,9 +1978,24 @@ function sessionTick() {
   if (!s && !ended() && t > from + 60 && !(db.sessEnd && t < db.sessEnd + CLOSING)) {
     const loaded = Math.floor(loadedAt / 1000); let start = loaded > from && loaded < t && t - loaded < 12 * 3600 ? loaded : t;
     for (const k of db.kills.filter(k => k.src !== "manual" && k.time > from).sort((a, b) => b.time - a.time)) if (start - k.time < SESSION_GAP) start = Math.min(start, k.time);
-    s = { start, last: t, auto: true }; db.sess = [...(db.sess || []), s]; give(s); if (now - t > SESSION_QUIET) closeSession(s, t, "quiet"); again();
+    s = { start, last: t, auto: true }; mapSign = 0; db.sess = [...(db.sess || []), s]; give(s); trackMap(s, start); if (now - t > SESSION_QUIET) closeSession(s, t, "quiet"); again();
   }
   if (finds.length || questNews.length) { s ||= ended() ? db.sess.at(-1) : null; if (s) { give(s); again(); } finds = []; questNews = []; }
+  s = running(); if (s && trackMap(s, before)) again(); lookedAt = now;
+}
+function trackMap(s, seen) {
+  if (currentMap == null || !mapAt) return false;
+  const now = Math.floor(Date.now() / 1000), was = JSON.stringify([s.maps, s.load]), list = s.maps ??= [[null, s.start]];
+  if (s.load !== mapAt) {
+    s.load = mapAt; mapSign = 0;
+    if (mapAt >= s.start) {
+      if (list.at(-1)[0] != null && mapAt - lookedAt > 120) { const to = Math.max(list.at(-1)[1], Math.min(seen, mapAt)); if (mapAt - to >= 60) list.push([null, to]); }
+      const last = list.at(-1); if (mapAt - last[1] < 60) last[0] = currentMap; else if (last[0] !== currentMap) list.push([currentMap, mapAt]);
+    }
+  }
+  const last = list.at(-1), saved = Math.floor(lastSave / 1000);
+  if (last[0] == null && mapAt <= last[1] && saved >= last[1]) { mapSign ||= saved; if (now - mapSign > 60) last[0] = currentMap; }
+  return JSON.stringify([s.maps, s.load]) !== was;
 }
 function give(s) { const all = new Map((s.found || []).map(f => [f[0] + ":" + f[1], f])); for (const f of finds) if (!(all.get(f[0] + ":" + f[1])?.[2] > f[2])) all.set(f[0] + ":" + f[1], f); if (all.size) s.found = [...all.values()]; finds = [];
   const list = new Map((s.quests || []).map(q => [q[0] + ":" + q[1], q])); for (const q of questNews) { const k = q[0] + ":" + q[1], o = list.get(k); list.set(k, o ? [q[0], q[1], o[2] | q[2], o[3] + q[3], ...(q.length > 4 ? q.slice(4) : o.slice(4))] : q); }
@@ -2002,7 +2019,7 @@ function sessions() {
   const own = db.kills.filter(k => k.src !== "manual"), out = [], old = own.filter(k => k.time < db.byHand);
   for (const [a, b] of [...(db.plays || []), ...old.map(k => [k.time, k.time])].sort((a, b) => a[0] - b[0])) { const l = out.at(-1); if (l && a - l.last < SESSION_GAP && !(db.ends || []).some(e => e >= l.last && e < a)) l.last = Math.max(l.last, b); else out.push({ start: a, last: b }); }
   const fill = (s, from) => ({ ...s, kills: from.filter(k => k.time >= s.start && k.time <= s.last).sort((a, b) => a.time - b.time) });
-  return [...out.map(s => fill(s, old)).filter(s => (s.kills.length || s.last - s.start >= 120) && !(db.sessHid || []).some(([a, b]) => s.start >= a && s.last <= b)), ...(db.sess || []).map(s => fill({ start: s.start, found: s.found, quests: s.quests, last: s.end || Math.max(s.start, Math.floor(Date.now() / 1000)), live: !s.end, own: true }, own))];
+  return [...out.map(s => fill(s, old)).filter(s => (s.kills.length || s.last - s.start >= 120) && !(db.sessHid || []).some(([a, b]) => s.start >= a && s.last <= b)), ...(db.sess || []).map(s => fill({ start: s.start, found: s.found, quests: s.quests, maps: s.maps, last: s.end || Math.max(s.start, Math.floor(Date.now() / 1000)), live: !s.end, own: true }, own))];
 }
 function sessionStats(s) {
   const x = { species: [], furs: [], medals: [] }, seenBefore = k => db.kills.filter(o => o !== k && (o.time < k.time || (o.time === k.time && o.id < k.id)) && runOf(o) === runOf(k) && killSpecies(o) === killSpecies(k));
@@ -2017,6 +2034,18 @@ function sessionStats(s) {
 }
 const span = s => { const m = Math.round((s.last - s.start) / 60); return m < 1 ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
 const clockTime = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function stretches(s) {
+  const out = []; (s.maps || []).forEach(([m, from], i, all) => { const a = Math.max(from, s.start), b = Math.min(all[i + 1]?.[1] ?? s.last, s.last); if (b < a || b === a && i) return; if (out.length && out.at(-1).m === m) out.at(-1).to = b; else out.push({ m, from: a, to: b }); });
+  return out.some(x => x.m != null) ? out : [];
+}
+const mapName = m => MAPS[m]?.name || `Map ${m}`, mapTone = m => `--h:${(30 + m * 137.5) % 360};--l:${[0, 14, -8][Math.floor(m / 8) % 3]}%`, lasted = n => span({ start: 0, last: n }) || "under 1 min";
+function timeline(s) {
+  const parts = stretches(s), all = Math.max(1, s.last - s.start), at = t => ((t - s.start) / all * 100).toFixed(2) + "%", total = new Map();
+  if (!parts.length) { const on = [...new Set(s.kills.map(k => k.map))].filter(m => MAPS[m]); return on.length ? `<span class="tl facts">${on.map(m => `<span class="key" style="${mapTone(m)}">${esc(mapName(m))}</span>`).join("")}</span>` : ""; }
+  for (const p of parts) total.set(p.m, (total.get(p.m) || 0) + p.to - p.from); if (total.get(null) < 60) total.delete(null);
+  const name = m => m == null ? "Map not known" : mapName(m), look = m => m == null ? '"' : `" style="${mapTone(m)}"`;
+  return `<span class="tl"><span class="bar">${parts.map((p, i) => `<span class="${p.m == null ? "gap" : ""}${i === parts.length - 1 ? " end" : ""}" style="${p.m == null ? "" : mapTone(p.m) + ";"}left:${at(p.from)};width:${i === parts.length - 1 ? at(s.start + p.to - p.from) : `calc(${at(s.start + p.to - p.from)} - 2px)`}" title="${esc(name(p.m))}, ${clockTime(p.from)} to ${clockTime(p.to)}"></span>`).join("")}${s.kills.map(k => `<i class="m-${k.tier}" style="left:${at(k.time)}" title="${clockTime(k.time)}, ${esc(spName(killSpecies(k)))}, ${TIER_NAME[k.tier]}"></i>`).join("")}</span><span class="facts">${[...total].map(([m, n]) => `<span class="key${m == null ? " gap" : ""}${look(m)}>${esc(name(m))} <b>${lasted(n)}</b></span>`).join("")}</span></span>`;
+}
 const sessOpen = new Map();
 function sessionList() {
   const all = sessions().reverse(), kills = all.reduce((a, s) => a + s.kills.length, 0); if (!all.length) return "<p>No sessions yet. One starts by itself when you play, or when you press Start session.</p>";
@@ -2024,11 +2053,11 @@ function sessionList() {
 }
 function sessionCard(s, newest) {
   const n = s.kills.length, x = sessionStats(s), last = (db.sess || []).at(-1), again = s.own && !s.live && last.start === s.start && Date.now() / 1000 - last.end < SESSION_QUIET, day = new Date(s.start * 1000).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
-  const raw = (name, list) => list.length ? `<dt>${name}</dt><dd>${list.map(v => `<span>${v}</span>`).join("")}</dd>` : "", line = (name, list) => raw(name, list.map(esc)), qs = sessionQuests(s);
+  const raw = (name, list) => list.length ? `<dt>${name}</dt><dd>${list.map(v => `<span>${v}</span>`).join("")}</dd>` : "", line = (name, list) => raw(name, list.map(esc)), qs = sessionQuests(s), route = stretches(s);
   const quests = raw("Missions done", qs.done) + raw("Earned", [qs.cash && `<b>${plenty(qs.cash)}</b> cash`, qs.xp && `<b>${plenty(qs.xp)}</b> XP`, ...qs.items.map(i => `<b>${esc(i)}</b>`)].filter(Boolean)) + raw("New missions", qs.fresh) + raw("Moved forward", qs.moved);
   const rows = s.kills.map(k => `<li><span class="soft">${clockTime(k.time)}</span><span>${killSpecies(k) ? `<button class="link" data-coll="${killSpecies(k)}" data-who="">${esc(spName(killSpecies(k)))}</button>` : spName(null)} ${sexIcon(k.male)}</span><span>${medal(k.tier)}${k.score ? " " + k.score.toFixed(1) : ""}</span><span>${furCell(k)}</span><span class="soft">${k.dist ? k.dist.toFixed(0) + " m" : ""}</span>${k.at ? `<button class="link" data-onmap="${k.map}" data-kill="${esc(k.id)}">On the map</button>` : "<span></span>"}</li>`).join("");
-  return `<details class="note session" data-start="${s.start}"${sessOpen.get(s.start) ?? newest ? " open" : ""}><summary><span class="facts"><b>${s.live ? "Running now" : day}</b><span>${s.live ? `Since ${clockTime(s.start)}` : `${clockTime(s.start)}${span(s) ? ` to ${clockTime(s.last)}` : ""}`}</span>${span(s) ? `<span>${span(s)}</span>` : ""}<span><b>${n}</b> kill${n === 1 ? "" : "s"}</span>${s.found?.length ? fact(s.found.length, s.found.length === 1 ? "place" : "places") : ""}${x.zones ? fact(x.zones, x.zones === 1 ? "need zone" : "need zones") : ""}${qs.done.length ? fact(qs.done.length, qs.done.length === 1 ? "mission done" : "missions done") : qs.steps ? fact(qs.steps, qs.steps === 1 ? "mission step" : "mission steps") : ""}${x.best && x.best.tier !== "none" ? `<span>${medal(x.best.tier)}</span>` : ""}</span></summary>
-  ${n ? `<ul class="skills">${rows}</ul>` : `<p class="soft">Nothing harvested${s.live ? " yet" : ""}.</p>`}${n || x.zones || quests || s.found?.length || newest && feed.down ? `<dl>${quests}${line("Places", foundText(s.found))}${line("New species", x.species)}${line("New furs", x.furs)}${line("New medals", x.medals)}
+  return `<details class="note session" data-start="${s.start}"${sessOpen.get(s.start) ?? newest ? " open" : ""}><summary><span class="facts"><b>${s.live ? "Running now" : day}</b><span>${s.live ? `Since ${clockTime(s.start)}` : `${clockTime(s.start)}${span(s) ? ` to ${clockTime(s.last)}` : ""}`}</span>${span(s) ? `<span>${span(s)}</span>` : ""}<span><b>${n}</b> kill${n === 1 ? "" : "s"}</span>${s.found?.length ? fact(s.found.length, s.found.length === 1 ? "place" : "places") : ""}${x.zones ? fact(x.zones, x.zones === 1 ? "need zone" : "need zones") : ""}${qs.done.length ? fact(qs.done.length, qs.done.length === 1 ? "mission done" : "missions done") : qs.steps ? fact(qs.steps, qs.steps === 1 ? "mission step" : "mission steps") : ""}${x.best && x.best.tier !== "none" ? `<span>${medal(x.best.tier)}</span>` : ""}</span>${timeline(s)}</summary>
+  ${n ? `<ul class="skills">${rows}</ul>` : `<p class="soft">Nothing harvested${s.live ? " yet" : ""}.</p>`}${n || x.zones || quests || s.found?.length || route.length > 2 || newest && feed.down ? `<dl>${route.length > 2 ? raw("Route", route.map(p => `${clockTime(p.from)} <b>${p.m == null ? "Not known" : esc(mapName(p.m))}</b>`)) : ""}${quests}${line("Places", foundText(s.found))}${line("New species", x.species)}${line("New furs", x.furs)}${line("New medals", x.medals)}
   ${x.far?.dist ? `<dt>Longest shot</dt><dd><span>${x.far.dist.toFixed(0)} m</span><span>${esc(spName(killSpecies(x.far)))}</span></dd>` : ""}${x.zones ? `<dt>Need zones</dt><dd>${x.zones} found</dd>` : ""}${newest && feed.down ? `<dt>Not collected</dt><dd class="warn">${feed.down} still on the ground when the game last saved</dd>` : ""}</dl>` : ""}
   ${!s.live ? `<div class="row">${again ? '<button data-act="resumesession">Not finished, continue it</button>' : ""}<button data-delsess="${s.start}" title="Only the session goes. Its harvests stay.">Remove session</button></div>` : ""}</details>`;
 }
@@ -2358,8 +2387,9 @@ function exampleData() {
   }
   maps.forEach((m, i) => {
     const start = now - Math.floor((maps.length - i) * 3.7 * DAY + rnd() * DAY), n = 4 + Math.floor(rnd() * 9), end = start + 1800 + Math.floor(rnd() * 7200), done = Object.keys(out.missions[m]).filter(k => out.missions[m][k] === 1);
-    for (let j = 0; j < n; j++) out.kills.push(beast(any(MAPS[m].species.filter(k => !later.has(k))), m, start + Math.floor((end - start) * (j + .5) / n)));
-    out.sess.push({ start, end, last: end, auto: true, found: Object.entries(out.icons[m]).filter(() => rnd() < .06).map(([id, s]) => [m, +id, s || 1]), quests: done.slice(i, i + 1 + Math.floor(rnd() * 2)).map(id => [m, +id, 2, 2]) });
+    const part = x => start + Math.floor((end - start) * x), route = i === 13 ? [[1, start], [0, part(.4)]] : i % 3 === 2 ? [[m, start], [maps[(i + 4) % maps.length], part(.42)], ...(i === 14 ? [[m, part(.74)]] : [])] : [[m, start]];
+    for (let j = 0; j < n; j++) { const t = part((j + .5) / n), on = route.findLast(r => r[1] <= t)[0]; out.kills.push(beast(any(MAPS[on].species.filter(k => !later.has(k))), on, t)); }
+    out.sess.push({ start, end, last: end, auto: true, maps: route, found: Object.entries(out.icons[m]).filter(() => rnd() < .06).map(([id, s]) => [m, +id, s || 1]), quests: done.slice(i, i + 1 + Math.floor(rnd() * 2)).map(id => [m, +id, 2, 2]) });
   });
   const last = out.sess.at(-2), great = beast("black_bear", 1, last.start + 700, true); out.kills.push(great); out.sess.at(-2).start = last.start; out.byHand = out.sess[0].start - 10; out.runs = [{ id: 1, name: "First game", start: out.byHand }];
   const best = [...out.kills].filter(k => k.tier !== "none").sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || b.score - a.score), thing = ({ id, gid, time, map, male, vi, tier, score, weight }) => ({ id, gid, time, map, male, vi, tier, score, weight }), cabin = LODGES[3][1].filter(s => "ML".includes(s[2]) || s[2] === "XL"), manor = LODGES[1][1].filter(s => !s[1]);
