@@ -56,8 +56,8 @@ document.addEventListener("click", e => {
   else if (d.trophy) { hallPick = hallPick === d.trophy ? "" : d.trophy; render(); }
   else if (d.delsess) {
     const was = db.sess, gone = +d.delsess, own = was.find(s => s.start === gone), old = !own && sessions().find(s => s.start === gone); if (!own && !old) return;
-    if (own) { db.sessEnd = Math.max(db.sessEnd || 0, own.end || 0); db.sess = was.filter(s => s !== own); } else db.sessHid = [...(db.sessHid || []), [old.start, old.last]]; save(); render(); // an older one is worked out, so it's hidden
-    toast([["Session removed", "Its harvests are still in your history."]], ["Undo", () => { if (own) db.sess = [...db.sess, own].sort((a, b) => a.start - b.start); else db.sessHid = db.sessHid.filter(x => x[0] !== old.start); save(); render(); }]);
+    if (own) { db.sessEnd = Math.max(db.sessEnd || 0, own.end || 0); db.sess = was.filter(s => s !== own); db.sessGone = [...(db.sessGone || []), own.start]; } else db.sessHid = [...(db.sessHid || []), [old.start, old.last]]; save(); render(); // an older one is worked out, so it's hidden
+    toast([["Session removed", "Its harvests are still in your history."]], ["Undo", () => { if (own) { db.sessGone = db.sessGone.filter(t => t !== own.start); db.sess = [...db.sess, own].sort((a, b) => a.start - b.start); } else db.sessHid = db.sessHid.filter(x => x[0] !== old.start); save(); render(); }]);
   }
   else if (d.layer) { if (d.layer === "pressure") db.pressure = !pressureOn(); else db.layers = { ...db.layers, [d.layer]: !layer(d.layer) }; save(); render(); poll(); }
   else if (d.goherd) showLive(d.goherd);

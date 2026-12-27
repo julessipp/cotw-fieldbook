@@ -76,8 +76,8 @@ document.getElementById("connect").onclick = async () => {
     if (!window.showDirectoryPicker) return document.getElementById("folderInput").click();
     if (root && !dir) { // remembered folder, needs a fresh OK
       if (await root.requestPermission({ mode: "read" }) === "granted") {
+        if (home && await home.requestPermission({ mode: "readwrite" }) === "granted") await syncHome(); // the history first: this browser's copy can be old, and what's new is worked out from it
         await useFolder(root);
-        if (home && await home.requestPermission({ mode: "readwrite" }) === "granted") { await syncHome(); render(); }
       }
       return;
     }

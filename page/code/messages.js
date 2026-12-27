@@ -44,7 +44,7 @@ function mergeImport(o) {
   if (!Array.isArray(o?.kills)) throw new Error("no history");
   const kills = addMissing(db.kills, o.kills), ends = s => s.end || s.last || s.start;
   const sess = (o.sess || []).filter(s => s && Number.isFinite(s.start) && s.end && !db.sess.some(x => s.start <= ends(x) && x.start <= ends(s)));
-  db.sess = [...db.sess, ...sess].sort((a, b) => a.start - b.start); addRuns(runsOf(o)); db.removed = joinRemoved(db.kills, db.removed, o.removed);
+  db.sess = [...db.sess, ...sess].sort((a, b) => a.start - b.start); db.sessGone = (db.sessGone || []).filter(t => !sess.some(s => s.start === t)); addRuns(runsOf(o)); db.removed = joinRemoved(db.kills, db.removed, o.removed);
   for (const [id, sp] of Object.entries(o.aliases || {})) if (SPECIES[sp]) db.aliases[id] = sp;
   return { kills, sess: sess.length };
 }

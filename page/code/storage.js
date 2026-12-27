@@ -79,18 +79,34 @@ async function dailyCopy(file) {
   for (const old of names.sort().slice(0, -KEEP_DAYS)) await d.removeEntry(old);
   homeDay = day;
 }
-// Joins the file with what this browser holds. Harvests from both are kept, except the ones the newer side removed.
+// Joins the file with what this browser holds, which can be old: the page online and the one on disk may share a file, each with its own copy. Harvests and sessions from both are kept, except the ones the player removed.
 // Settings come from whichever was saved last, or from the file if this browser hasn't used it before.
 function mergeHome(o) {
   const unused = !db.savedAt && !db.kills.length, same = o.fileId ? o.fileId === db.fileId : !unused;
   const [a, b] = !same || (o.savedAt || 0) > (db.savedAt || 0) ? [o, db] : [db, o];
   const kills = cleanKills(a.kills); addMissing(kills, b.kills, a.removed);
-  db = { ...b, ...a, kills, removed: joinRemoved(kills, a.removed, b.removed), aliases: { ...b.aliases, ...a.aliases },
+  db = { ...b, ...a, kills, removed: joinRemoved(kills, a.removed, b.removed), aliases: { ...b.aliases, ...a.aliases }, zones: joinZones(a.zones, b.zones),
+    ...Object.fromEntries(["plays", "ends", "sessHid", "sessGone"].map(k => [k, [...new Map([...(a[k] || []), ...(b[k] || [])].map(x => [JSON.stringify(x), x])).values()]])), sessEnd: Math.max(a.sessEnd || 0, b.sessEnd || 0),
     fileId: o.fileId || db.fileId, savedAt: Math.max(o.savedAt || 0, db.savedAt || 0) };
+  db.sessGone = db.sessGone.filter(t => !(a.sess || []).some(s => s.start === t)); db.sess = joinSessions(a.sess, b.sess, db.sessGone); // like harvests: what the newer side has, stays
   if (!Array.isArray(db.owned)) db.owned = EDITION.owned;
   db.runs = runsOf(a); if (!a.runs) db.run = db.runs.length;
   if (!same) addRuns(runsOf(b));
   upgrade();
+}
+// Sessions of both, a being the newer side. If both have one for the same time, the side that also knows the one before it was up to date when it started, so that one's finds are right. If both do, the one with more maps.
+function joinSessions(a = [], b = [], gone = []) {
+  const end = s => s.end || s.last || s.start, own = l => (l || []).filter(s => s && Number.isFinite(s.start) && !gone.includes(s.start)), before = (l, s) => Math.max(0, ...l.filter(x => end(x) < s.start).map(end)), maps = s => (s.maps || []).filter(m => m[0] != null).length; a = own(a); b = own(b); const out = [...a];
+  for (const s of b) {
+    const same = a.filter(x => s.start <= end(x) && x.start <= end(s)); if (!same.length) out.push(s);
+    else if (same.length === 1 && (before(b, s) - before(a, same[0]) || maps(s) - maps(same[0])) > 0) { const at = out.indexOf(same[0]); if (at >= 0) out[at] = { ...s, end: same[0].end, last: Math.max(s.last || 0, same[0].last || 0) }; }
+  }
+  return out.sort((x, y) => x.start - y.start).map((s, i, all) => s.end || i === all.length - 1 ? s : { ...s, end: end(s) }); // only the last one can still be running
+}
+// The newer side's need zones, each with the earlier of the two times it was found.
+function joinZones(a = {}, b = {}) {
+  const out = { ...b, ...a }; for (const m in a) if (b[m]) { const was = new Map((b[m].list || []).map(z => [zoneKey(z), z.seen])); out[m] = { ...a[m], list: (a[m].list || []).map(z => was.has(zoneKey(z)) ? { ...z, seen: Math.min(z.seen || 0, was.get(zoneKey(z)) || 0) } : z) }; }
+  return out;
 }
 // Harvests from a file. Species and maps this page doesn't know stay as they are: the file may come from a newer one.
 const cleanKills = kills => kills.filter(k => k && typeof k.id === "string" && Number.isFinite(k.time) && TIERS.includes(k.tier)).map(k => {
