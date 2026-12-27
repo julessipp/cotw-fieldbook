@@ -89,11 +89,11 @@ function sessions() {
   const fill = (s, from) => ({ ...s, kills: from.filter(k => k.time >= s.start && k.time <= s.last).sort((a, b) => a.time - b.time) });
   return [...out.map(s => fill(s, old)).filter(s => (s.kills.length || s.last - s.start >= 120) && !(db.sessHid || []).some(([a, b]) => s.start >= a && s.last <= b)), ...db.sess.map(s => fill({ start: s.start, found: s.found, quests: s.quests, maps: s.maps, last: s.end || Math.max(s.start, Math.floor(Date.now() / 1000)), live: !s.end, own: true }, own))]; // one without kills is a session too
 }
-// What each harvest was the first of, compared with everything before it in the same run.
+// What each harvest was the first of, compared with everything before it in the same run, and on the same map if each counts on its own.
 function firsts() {
   const seen = new Set(), out = new Map(), first = key => !seen.has(key) && !!seen.add(key);
   for (const k of [...db.kills].sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1))) {
-    const sp = killSpecies(k); if (!sp) continue; const at = runOf(k) + ":" + sp, fur = furOf(k);
+    const sp = killSpecies(k); if (!sp) continue; const at = [runOf(k), sp, db.perMap && k.map].join(), fur = furOf(k);
     out.set(k, { species: first(at), fur: !!fur && first(`${at}:${fur[0]}`), medal: k.tier !== "none" && first(`${at}:${k.tier}`) });
   }
   return out;

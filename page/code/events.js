@@ -32,6 +32,7 @@ const ACTS = {
   newRun() {
     const now = Date.now(); db.runs.push({ id: now, name: `Run ${db.runs.length + 1}`, start: Math.floor(now / 1000) }); db.run = now; save(); render(); $("rn" + now)?.select();
   },
+  permap() { goTo("settings"); render(); $("permap").scrollIntoView({ block: "center" }); $("permap").focus({ preventScroll: true }); },
   later() { hideReminder = true; render(); },
   async resumeHome() { try { if (await home.requestPermission({ mode: "readwrite" }) === "granted") await syncHome(); } catch { homeState = "failed"; } render(); },
   connect() { $("connect").click(); },

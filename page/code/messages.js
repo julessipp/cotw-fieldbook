@@ -24,13 +24,13 @@ document.addEventListener("visibilitychange", hideToastSoon); $("toast").onmouse
 function describe(k, list) {
   const sp = killSpecies(k); if (!sp) return ["New harvest: unknown animal", "Choose which one it was on the Collection screen."];
   const others = db.kills.filter(x => x !== k && (!db.run || runOf(x) === runOf(k)) && (!list.includes(x) || list.indexOf(x) < list.indexOf(k)));
-  const same = others.filter(x => killSpecies(x) === sp), here = progress(k.map, [...others, k]), fur = furOf(k), top = x => Math.max(0, ...same.map(y => y[x] || 0)), bits = [];
+  const same = others.filter(x => killSpecies(x) === sp), here = progress(k.map, [...others, k]), fur = furOf(k), top = x => Math.max(0, ...same.map(y => y[x] || 0)), bits = [], sameHere = same.filter(x => !db.perMap || x.map === k.map);
   if (k.tier !== "none") bits.push(TIER_NAME[k.tier] + (k.score ? " " + k.score.toFixed(1) : ""));
-  if (fur) bits.push((same.some(x => furOf(x)?.[0] === fur[0]) ? "" : "new fur: ") + FUR_NAMES[fur[0]] + (fur[4] ? "" : fur[3] > 1 ? ` (${RARITY[fur[3]].toLowerCase()})` : ""));
+  if (fur) bits.push((sameHere.some(x => furOf(x)?.[0] === fur[0]) ? "" : "new fur: ") + FUR_NAMES[fur[0]] + (fur[4] ? "" : fur[3] > 1 ? ` (${RARITY[fur[3]].toLowerCase()})` : ""));
   if (same.length && k.score > top("score")) bits.push("your best score for this animal");
   if (same.length && k.dist > top("dist")) bits.push(`your longest shot for this animal, ${k.dist.toFixed(0)} m`);
   if (k.tier === "greatone") return [`Great One! ${spName(sp)}`, bits.join(", ")];
-  const fresh = here.got.has(sp) && !same.some(x => !db.perMap || x.map === k.map);
+  const fresh = here.got.has(sp) && !sameHere.length;
   return [fresh ? `New species: ${spName(sp)}, ${here.got.size}/${here.list.length} on ${mapName(k.map)}` : `New harvest: ${spName(sp)}`, bits.join(", ")];
 }
 function announce(list, loud) {

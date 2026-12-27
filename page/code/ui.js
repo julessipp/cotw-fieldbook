@@ -83,6 +83,8 @@ function sorted(items, list, values) { // values: what to compare per column, al
   return [...items].sort((a, b) => { const x = v.get(a), y = v.get(b), empty = (x == null) - (y == null); return empty || (up ? 1 : -1) * order(x ?? 0, y ?? 0); }); // unknown values always last
 }
 
+// The map whose harvests count for what's on screen, or "all". Only when each map counts on its own (db.perMap).
+const countsFor = () => !db.perMap ? "all" : tab === "collection" ? map : MAP_TABS.includes(tab) ? zoneMap() : "all";
 function progress(m, kills = counted()) {
   const list = m === "all" ? Object.keys(SPECIES) : MAPS[m].species;
   const got = new Map();

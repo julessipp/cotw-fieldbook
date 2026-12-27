@@ -63,7 +63,7 @@ function feedZones(m, found, lost) {
   for (const z of found) say(z, true); for (const z of lost) say(z, false);
   const alert = feedSet().alert, line = (z, what) => [`Need zone ${what}: ${spName(speciesOf(z.gid))}`, `${needOf(z.type)[0]}, ${during(z)}`]; feedTell([...(alert.includes("zone") ? found.map(z => line(z, "found")) : []), ...(alert.includes("zonegone") ? lost.map(z => line(z, "lost")) : [])]);
 }
-const newName = a => { const x = gains(a.sp, a); return x ? ["mine", x & 1 ? "New species" : x & 2 ? `First ${TIER_NAME[a.tier]}` : x & 4 ? "New fur" : "Better score"] : null; };
+const newName = (a, m) => { const x = gains(a.sp, a, db.perMap ? m : "all"); return x ? ["mine", x & 1 ? "New species" : x & 2 ? `First ${TIER_NAME[a.tier]}` : x & 4 ? "New fur" : "Better score"] : null; };
 function feedDiff(m) {
   const herd = herds[m]; if (!db.spoilers || feed.paused || !herd || feed.last === herd) return; feed.last = herd;
   const now = herd.animals.map(a => feedAnimal(a, m)), old = feed.base[m], t = herd.at || Date.now(), name = MAPS[m].name; feed.base[m] = now;
@@ -81,7 +81,7 @@ function feedDiff(m) {
   for (const a of came) feedAdd({ kind: "new", t, m: +m, ...a });
   const alert = new Set(feedSet().alert), why = a => a.great ? ["great", "Great One"] : a.tier === "diamond" ? ["diamond", "Diamond"] : a.rarity > 2 ? ["veryrare", "Very rare fur"] : a.rarity > 1 ? ["rare", "Rare fur"] : a.tier === "gold" ? ["gold", "Gold"] : [];
   // An animal can qualify in several ways, such as a gold with a rare fur: one ticked reason is enough.
-  const wanted = came.map(a => [a, [why(a), why({ ...a, tier: "none" }), why({ ...a, rarity: 0 })].find(w => alert.has(w[0])) || (alert.has("mine") && newName(a))]).filter(x => x[1]);
+  const wanted = came.map(a => [a, [why(a), why({ ...a, tier: "none" }), why({ ...a, rarity: 0 })].find(w => alert.has(w[0])) || (alert.has("mine") && newName(a, m))]).filter(x => x[1]);
   feedTell(wanted.map(([a, w]) => [`${w[1]} ${w[0] === "mine" ? "for you" : "appeared"}: ${spName(a.sp)}`, [a.score ? a.score.toFixed(1) : "", a.fur != null ? FUR_NAMES[a.fur].toLowerCase() : "", `${a.weight.toFixed(1)} kg`].filter(Boolean).join(", "), feed.events.findLast(e => e.kind === "new" && e.key === a.key)?.id]));
   feedKeep();
 }
