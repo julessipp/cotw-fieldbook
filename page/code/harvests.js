@@ -133,7 +133,7 @@ function fromZones(root) {
   db.zones = out; return JSON.stringify(out) !== before;
 }
 
-// The icons on the player's own map in the game: 0 is a question mark, 1 is known, 2 is visited. db.icons has them per map, by the upper half of their id.
+// The icons on the player's own map in the game: 0 is a question mark, 1 is known, 2 is visited (see beenTo() for boats). db.icons has them per map, by the upper half of their id.
 const iconFiles = () => [...new Set([currentMap, ...(tab === "zones" ? [zoneMap()] : [])])].filter(m => MAPS[m]).map(m => `found_icons_${m}`);
 // Missions: the ones being done (with their steps) and the ones finished, per map. A mission that isn't in here is still locked, or its map hasn't been played.
 const QUEST_FILE = "missions_missiondata_adf";

@@ -80,7 +80,7 @@ function sessionQuests(s) {
 }
 // Found places in words, such as "Balmont Outpost visited" and "3 hunting stands found".
 function foundText(found = []) {
-  const named = [], count = {}; for (const [m, id, s] of found) { const p = (PLACES[m] || []).find(p => p[0] === id); if (!p) continue; const stand = p[1] === 3 || p[1] === 4, how = s === 2 ? stand ? "built" : "visited" : "found", name = p[4]; if (name && s === 2) named.push(name); else { const k = PLACE_KINDS[p[1]]; (count[p[1] + how] ??= { n: 0, k, how }).n++; } }
+  const named = [], count = {}; for (const [m, id, s] of found) { const p = (PLACES[m] || []).find(p => p[0] === id); if (!p) continue; const been = beenTo(p[1], s), how = been ? beenWord(p[1]) : "found", name = p[4]; if (name && been) named.push(name); else { const k = PLACE_KINDS[p[1]]; (count[p[1] + how] ??= { n: 0, k, how }).n++; } }
   return [...named, ...Object.values(count).map(({ n, k, how }) => `${n} ${k[n === 1 ? 0 : 1].toLowerCase()} ${how}`)];
 }
 function sessions() {
