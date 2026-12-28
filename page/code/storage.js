@@ -21,6 +21,12 @@ function upgrade() {
   db.byHand ??= Math.floor(Date.now() / 1000); // from here on the player starts sessions by hand
   if (db.feed?.alert?.length && !db.feed.mine) db.feed = { ...db.feed, alert: [...new Set([...db.feed.alert, "mine"])], mine: true }; // this alert came later: on for who already had alerts
   db.sess ??= []; if (db.histView === "trophies") db.histView = ""; // they have their own tab now
+  forgetTimes(db.zones);
+}
+// An earlier version forgot its need zones every time it opened, and took them all for found at that moment. Nothing is older than that moment then, and many share it. When they were really found isn't known any more.
+function forgetTimes(zones) {
+  const all = Object.entries(zones || {}).flatMap(([m, z]) => (z.list || []).map(z => [m, z])); if (!all.length || all.some(([, z]) => !z.seen)) return;
+  const first = Math.min(...all.map(([, z]) => z.seen)), same = all.filter(([, z]) => z.seen === first); if (same.length > 3 || new Set(same.map(([m]) => m)).size > 1) for (const [, z] of same) z.seen = null;
 }
 // The runs of a history, checked. The oldest data only has one start date.
 const runsOf = o => o.runs ? o.runs.filter(r => r && Number.isFinite(r.id) && Number.isFinite(r.start)).map(r => ({ id: r.id, name: String(r.name || "Run"), start: r.start })) : o.since ? [{ id: 1, name: "Run 1", start: o.since }] : [];
@@ -82,10 +88,10 @@ async function dailyCopy(file) {
 // Joins the file with what this browser holds, which can be old: the page online and the one on disk may share a file, each with its own copy. Harvests and sessions from both are kept, except the ones the player removed.
 // Settings come from whichever was saved last, or from the file if this browser hasn't used it before.
 function mergeHome(o) {
-  const unused = !db.savedAt && !db.kills.length, same = o.fileId ? o.fileId === db.fileId : !unused;
+  forgetTimes(o.zones); const unused = !db.savedAt && !db.kills.length, same = o.fileId ? o.fileId === db.fileId : !unused;
   const [a, b] = !same || (o.savedAt || 0) > (db.savedAt || 0) ? [o, db] : [db, o];
   const kills = cleanKills(a.kills); addMissing(kills, b.kills, a.removed);
-  db = { ...b, ...a, kills, removed: joinRemoved(kills, a.removed, b.removed), aliases: { ...b.aliases, ...a.aliases }, zones: joinZones(a.zones, b.zones),
+  db = { ...b, ...a, kills, removed: joinRemoved(kills, a.removed, b.removed), aliases: { ...b.aliases, ...a.aliases }, zones: joinFound(a.zones, b.zones),
     ...Object.fromEntries(["plays", "ends", "sessHid", "sessGone"].map(k => [k, [...new Map([...(a[k] || []), ...(b[k] || [])].map(x => [JSON.stringify(x), x])).values()]])), sessEnd: Math.max(a.sessEnd || 0, b.sessEnd || 0),
     fileId: o.fileId || db.fileId, savedAt: Math.max(o.savedAt || 0, db.savedAt || 0) };
   db.sessGone = db.sessGone.filter(t => !(a.sess || []).some(s => s.start === t)); db.sess = joinSessions(a.sess, b.sess, db.sessGone); // like harvests: what the newer side has, stays
@@ -103,9 +109,10 @@ function joinSessions(a = [], b = [], gone = []) {
   }
   return out.sort((x, y) => x.start - y.start).map((s, i, all) => s.end || i === all.length - 1 ? s : { ...s, end: end(s) }); // only the last one can still be running
 }
-// The newer side's need zones, each with the earlier of the two times it was found.
-function joinZones(a = {}, b = {}) {
-  const out = { ...b, ...a }; for (const m in a) if (b[m]) { const was = new Map((b[m].list || []).map(z => [zoneKey(z), z.seen])); out[m] = { ...a[m], list: (a[m].list || []).map(z => was.has(zoneKey(z)) ? { ...z, seen: Math.min(z.seen || 0, was.get(zoneKey(z)) || 0) } : z) }; }
+// The newer side's need zones, each with the earlier of the two times it was found. null: nobody knows when.
+function joinFound(a, b) {
+  a ||= {}; b ||= {}; const first = (x, y) => x == null || y == null ? x ?? y ?? null : Math.min(x, y);
+  const out = { ...b, ...a }; for (const m in a) if (b[m]) { const was = new Map((b[m].list || []).map(z => [zoneKey(z), z.seen])); out[m] = { ...a[m], list: (a[m].list || []).map(z => was.has(zoneKey(z)) ? { ...z, seen: first(z.seen, was.get(zoneKey(z))) } : z) }; }
   return out;
 }
 // Harvests from a file. Species and maps this page doesn't know stay as they are: the file may come from a newer one.

@@ -26,7 +26,9 @@ function fitZones() {
   const xs = all.map(z => z.x), ys = all.map(z => z.z), free = 1 - 56 / ($("zmap").clientHeight || 700), s = Math.max(1200, 1.25 * Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) / free)); // free: the part above the buttons
   return { x: (Math.min(...xs) + Math.max(...xs) - s) / 2, y: (Math.min(...ys) + Math.max(...ys) - s * free) / 2, s };
 }
-function wholeReserve() { const c = ZONE_DATA[zoneMap()]?.corner; return c ? { x: c[0] - 300, y: c[1] - 300, s: 8792 } : wholeMap(); } // the part one can play in
+// The part one can play in: a square of 8 km from the corner. A small reserve, so far only Salzwiesen, only has places in the first 4 km of it.
+const reserveSide = m => { const c = ZONE_DATA[m]?.corner; return c && PLACES[m]?.length && PLACES[m].every(p => p[2] - c[0] < 4096 && p[3] - c[1] < 4096) ? 4096 : 8192; };
+function wholeReserve() { const m = zoneMap(), c = ZONE_DATA[m]?.corner, s = reserveSide(m), edge = s * .035; return c ? { x: c[0] - edge, y: c[1] - edge, s: s + 2 * edge } : wholeMap(); }
 function wholeMap() { const [x, y, w, h] = MAP_PICTURES[zoneMap()] || [0, 0, 16384, 16384], s = Math.max(w, h); return { x: x + (w - s) / 2, y: y + (h - s) / 2, s }; }
 function zoomBy(f, px = .5, py = .5, glide = true) { // px, py: the point that stays put, from 0 to 1
   const v = zone.view, s = Math.min(16384, Math.max(500, v.s * f)); zone.view = keepIn({ x: v.x + (v.s - s) * px, y: v.y + (v.s - s) * py, s }); drawZones(glide && shown);
@@ -95,11 +97,11 @@ function markAt(z, title, cls = "", label = "") {
 function everyZone(m) {
   const herd = herds[m]; if (!herd) return []; if (herd.zones && herd.zonesFor === db.zones) return herd.zones; // made again when the animals or the found zones change
   const out = new Map(), key = (sp, z) => [sp, z.x, z.z, z.type, z.from].join(), found = new Set((db.zones?.[m]?.list || []).map(z => key(speciesOf(z.gid), z)));
-  for (const g of herd.groups) if (g.size) for (const p of placesOf(g, m)) if (p.type) { const k = key(g.sp, p), z = out.get(k); if (z) { z.groups++; z.animals += g.size; } else out.set(k, { ...p, sp: g.sp, key: k, groups: 1, animals: g.size, found: found.has(k) }); }
+  for (const g of herd.groups) if (g.size) for (const p of [...placesOf(g, m).filter(p => p.type !== BURROW), burrowOf(g, m)]) if (p?.type) { const k = key(g.sp, p), z = out.get(k); if (z) { z.groups++; z.animals += g.size; } else out.set(k, { ...p, sp: g.sp, key: k, groups: 1, animals: g.size, found: found.has(k) }); }
   herd.zonesFor = db.zones; return herd.zones = [...out.values()];
 }
 const pickedZones = skipSp => everyZone(zoneMap()).filter(z => !z.found && (skipSp || !zone.sp || z.sp === zone.sp) && zoneFits(z)); // the ones the player hasn't found
-const zoneText = z => `${spName(z.sp)}, ${needOf(z.type)[0].toLowerCase()} ${during(z)}`;
+const zoneText = z => `${spName(z.sp)}, ${needOf(z.type)[0].toLowerCase()} ${during(z)}`.trim();
 let clusters = [];
 const dotSize = n => n > 99 ? 17 : n > 9 ? 14 : 12, middle = zs => ({ x: zs.reduce((a, z) => a + z.x, 0) / zs.length, z: zs.reduce((a, z) => a + z.z, 0) / zs.length });
 let joined = {}; // kept until the zoom or a filter changes, so dragging doesn't join them again
@@ -121,7 +123,7 @@ function drawAll(scale) {
   const b = inSight($("zmap"), zone.view), edge = 20 * scale; clusters = joinZones(scale).filter(c => c.x > b.x - edge && c.x < b.x + b.w + edge && c.z > b.y - edge && c.z < b.y + b.h + edge).map(c => c.zs);
   $("zall").innerHTML = clusters.map((zs, i) => {
     const one = zs.length === 1, x = Math.round(zs.reduce((a, z) => a + z.x, 0) / zs.length), y = Math.round(zs.reduce((a, z) => a + z.z, 0) / zs.length), same = zs.every(z => z.type === zs[0].type), on = zone.pick?.includes(zs[0].key);
-    const mark = markAt({ x, z: y, type: same ? zs[0].type : -1 }, one ? zoneText(zs[0]) : `${zs.length} zones: ${[1, 2, 3].map(t => [zs.filter(z => z.type === t).length, t]).filter(([n]) => n).map(([n, t]) => `${n} ${needOf(t)[0].toLowerCase()}`).join(", ")}`, `${on ? " on" : ""}${one ? " unfound" : ""}`, one ? "" : zs.length);
+    const mark = markAt({ x, z: y, type: same ? zs[0].type : -1 }, one ? zoneText(zs[0]) : `${zs.length} zones: ${[1, 2, 3, BURROW].map(t => [zs.filter(z => z.type === t).length, t]).filter(([n]) => n).map(([n, t]) => `${n} ${needOf(t)[0].toLowerCase()}`).join(", ")}`, `${on ? " on" : ""}${one ? " unfound" : ""}`, one ? "" : zs.length);
     return mark.replace("<g class", `<g data-cluster="${i}" class`).replace('<circle r="12"/>', one ? '<circle r="12"/>' : `<circle r="${zs.length > 99 ? 17 : zs.length > 9 ? 14 : 12}"/>`);
   }).join("");
 }

@@ -112,7 +112,7 @@ const mounted = () => [...(db.trophies?.list || []), ...(db.trophies?.mounts || 
 const trophiesOf = (sp, on = "all") => mounted().filter(t => killSpecies(t) === sp && (on === "all" || !db.perMap || t.map === +on)), trophyFurs = (sp, on) => new Set(trophiesOf(sp, on).map(t => furOf({ ...t, sp })?.[0]).filter(n => n != null));
 
 // Need zones: only the ones the player has found, because that's all this file holds.
-// db.zones has, per map, the current list and what recently disappeared from it. seen is 0 for zones that were there from the start.
+// db.zones has, per map, the current list and what recently disappeared from it. seen is 0 for zones that were there from the start, null when nobody knows.
 let clock = null, clockMoved = false; // the game's hour when it last saved
 const zoneKey = z => `${z.id}:${z.gid}:${z.type}:${z.from}`;
 function fromZones(root) {
@@ -124,7 +124,7 @@ function fromZones(root) {
     const was = old[m] || { list: [], gone: [] }, byKey = new Map(was.list.map(z => [zoneKey(z), z])), list = [], keys = new Set();
     for (const n of found[m] || []) {
       const z = { id: n.NeedZoneId, gid: n.AnimalTypeLocalizationName, type: n.NeedType, from: n.NeedZoneStartTimeHours, to: n.NeedZoneEndTimeHours, x: Math.round(n.Position.X + shift(m)[0]), z: Math.round(n.Position.Z + shift(m)[1]) }, k = zoneKey(z);
-      if (!keys.has(k)) { keys.add(k); list.push({ ...z, seen: byKey.get(k)?.seen ?? (first ? 0 : now) }); }
+      if (!keys.has(k)) { keys.add(k); list.push({ ...z, seen: byKey.has(k) ? byKey.get(k).seen ?? null : first ? 0 : now }); }
     }
     const lost = was.list.filter(z => !keys.has(zoneKey(z))), otherSave = lost.length > 3 && lost.length > was.list.length / 2; // most of them at once: another save was loaded
     const gone = otherSave ? [] : [...lost.map(z => ({ ...z, gone: now })), ...was.gone].filter(z => !keys.has(zoneKey(z)) && now - z.gone < 7 * 86400).slice(0, 20);
@@ -282,6 +282,9 @@ function checkFur(o, sp) { // a harvest keeps the roll that chose its fur, in Fu
 }
 const onlineNote = () => changedOnline ? '<div class="strip"><span>The game\'s online service has changed furs or scores, so some here may be wrong until that ends.</span></div>' : oddFurs.size ? `<div class="strip"><span>${count(oddFurs.size, "harvest")} had another fur than this page expected. A game update may have changed them${EDITION.online ? ". This page has to catch up first" : ": run update_animal_details.py"}.</span></div>` : "";
 function tierFor(sp, score) { const t = MEDALS[sp]; return !t || !(score > 0) ? "none" : score >= t[3] ? "diamond" : score >= t[2] ? "gold" : score >= t[1] ? "silver" : "bronze"; }
+// Rabbits and badgers live in a burrow, always the same one for a group. The rabbits have no need zones at all, the badgers have both.
+const BURROW = 4, burrowOf = (group, m) => group.home ? zoneData(m)?.homes.get(group.home) : undefined;
+const burrowsOnly = m => Object.entries(ZONE_DATA[m]?.homes || {}).filter(([, h]) => !h[0]).map(([k]) => k);
 // Need zones from the game's files. Cells are 18 bits: 16 m steps east and south of the map's corner.
 const zoneCache = {};
 function zoneData(m) {
@@ -299,24 +302,27 @@ function zoneData(m) {
     });
     return { areas, layers };
   });
-  return zoneCache[m] = { files, times: d.times };
+  const homes = new Map(); for (const [, h] of Object.values(d.homes || {})) { const v = new DataView(bytesOf(h).buffer); for (let i = 0; i < v.byteLength; i += 8) homes.set(v.getUint32(i, true), { x: cx + v.getUint16(i + 4, true), z: cz + v.getUint16(i + 6, true), type: BURROW, from: 0, to: 24 }); }
+  return zoneCache[m] = { files, homes, times: d.times };
 }
-// Where a group goes over the day. If its zones aren't in the game's files, the rough area it lives in (type 0).
+// Where a group goes over the day. If its zones aren't in the game's files, its burrow, or else the rough area it lives in (type 0). Some geese have no resting or no feeding zone: the game leaves those empty (all bits set), and then only those hours are rough.
 function placesOf(group, m) {
   if (group.places) return group.places;
-  const d = zoneData(m), area = group.area >>> 0, t = d?.times[group.pop], ids = group.zones, n = ids.length, file = (d?.files || []).filter(f => f.areas.has(area));
-  if (t?.length === 2 * n) for (const f of file) {
-    const out = ids.map((id, i) => { const p = f.layers[t[2 * i + 1] - 1]?.(id); return p && { x: p[0], z: p[1], type: t[2 * i + 1], from: t[2 * i], to: t[2 * ((i + 1) % n)] || 24 }; });
+  const d = zoneData(m), home = burrowOf(group, m), area = group.area >>> 0, t = d?.times[group.pop], ids = group.zones, n = ids.length, file = (d?.files || []).filter(f => f.areas.has(area));
+  const a = file[0]?.areas.get(area), rough = a && { x: a.x, z: a.z, type: 0, rough: a.r }, empty = id => id >>> 0 === 0xFFFFFFFF;
+  if (t?.length === 2 * n && !ids.every(empty)) for (const f of file) {
+    const out = ids.map((id, i) => { if (empty(id)) return { ...(home || rough), from: t[2 * i], to: t[2 * ((i + 1) % n)] || 24 }; const p = f.layers[t[2 * i + 1] - 1]?.(id); return p && { x: p[0], z: p[1], type: t[2 * i + 1], from: t[2 * i], to: t[2 * ((i + 1) % n)] || 24 }; });
     if (out.every(Boolean)) return group.places = out;
   }
-  const a = file[0]?.areas.get(area); return group.places = a ? [{ x: a.x, z: a.z, type: 0, from: 0, to: 24, rough: a.r }] : [];
+  if (home) return group.places = [home];
+  return group.places = rough ? [{ ...rough, from: 0, to: 24 }] : [];
 }
 function fromPopulation(root, m) {
   const animals = [], groups = [];
   for (const p of root.Populations || []) {
     const pop = p.NameHashId >>> 0, sp = POPULATIONS[m]?.[pop]; if (!SPECIES[sp]) continue;
-    for (const g of p.Groups || []) {
-      const group = { sp, pop, zones: g.NeedZonePathGuids || [], area: g.SpawnAreadId, size: g.Animals.length, animals: [], key: `g${groups.length}` }; groups.push(group);
+    for (const [i, g] of (p.Groups || []).entries()) {
+      const group = { sp, pop, zones: g.NeedZonePathGuids || [], area: g.SpawnAreadId, home: Math.floor(Number(p.GroupToWarrenId?.[i] || 0) / 2 ** 32) >>> 0, size: g.Animals.length, animals: [], key: `g${groups.length}` }; groups.push(group);
       for (const a of g.Animals) {
         const great = (a.FeatureModifiers?.Flags & 1) === 1, fur = spawnFur(a, sp, great), score = antlers(a.VisualVariationSeed, a.Gender, a.Weight, a.FeatureModifiers?.Flags || 0, antlerData[sp])?.score ?? a.Score, tier = great ? "greatone" : tierFor(sp, score);
         group.animals.push(animals[animals.push({ key: `${a.VisualVariationSeed}-${Math.round(a.Weight * 1e4)}`, sp, male: a.Gender === 1, weight: a.Weight, score, great, fur, tier, group }) - 1]);
