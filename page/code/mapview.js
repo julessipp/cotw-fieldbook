@@ -87,7 +87,7 @@ function placePop(svg, v, scale) { // above the zone if it fits there, else belo
 const youMark = m => me[m] ? `<g class="mark you" data-x="${me[m].x}" data-z="${me[m].z}"><title>You, at the last save</title><circle r="8"/></g>` : "";
 const NEAR_ME = '<button data-zoom="me">Near me</button>';
 // The map of a reserve with marks on it. attrs: more for the svg, zoom: more buttons, pop: what the pop-up on the map shows.
-const mapBox = (m, label, marks, { attrs = "", zoom = "", pop } = {}) => `<div class="mapbox"><svg id="zmap"${attrs} role="img" aria-label="${label}">${mapImage(m)}${pressureImage(m)}${marks}</svg><div class="zoom"><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out">−</button>${zoom}<button data-zoom="all">Whole map</button></div>${pop == null ? "" : `<div id="zpop">${pop}</div>`}</div>`;
+const mapBox = (m, label, marks, { attrs = "", zoom = "", pop } = {}) => `<div class="mapbox"><svg id="zmap"${attrs} role="img" aria-label="${label}">${mapImage(m)}${pressureImage(m)}${marks}</svg>${pressureKey(m)}<div class="zoom"><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out">−</button>${zoom}<button data-zoom="all">Whole map</button></div>${pop == null ? "" : `<div id="zpop">${pop}</div>`}</div>`;
 function markAt(z, title, cls = "", label = "") {
   return `<g class="mark n-${needOf(z.type)[1]}${cls}" data-x="${z.x}" data-z="${z.z}"><title>${esc(title)}</title><circle r="12"/>${label ? `<text y="4.500">${label}</text>` : `<g transform="translate(-8 -8)">${needOf(z.type)[2]}</g>`}</g>`;
 }

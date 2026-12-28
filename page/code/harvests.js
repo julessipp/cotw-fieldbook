@@ -187,21 +187,31 @@ function fromCollected(root) {
 const herds = {}, me = {};
 // Hunting pressure: the game shows it on its own map, so it isn't a spoiler. It sits in the same file as the animals.
 // With spoilers off, only the pressure is kept from that file. The grid is 256 x 256 cells of 32 m from the map's corner.
-const pressures = {}, FRESH = 50; // what one fresh kill adds; every later kill takes 5 off the older spots
+// A fresh kill adds 50, every later kill takes 5 off the older spots. The levels are the game's own, with the names its map shows: from what value on, name, what the zones in it are.
+const pressures = {}, PRESSURE = [[1, "Low pressure"], [49, "Mid pressure"], [100, "High pressure"], [150, "Dead Zone"]], DEAD = 4;
 const pressureOn = () => db.pressure !== false;
-function setPressure(m, grid) { if (Array.isArray(grid) && grid.length === 65536 && ZONE_DATA[m]) pressures[m] = { grid: Uint16Array.from(grid), url: null }; }
-function pressureAt(m, x, z) { const p = pressures[m]; if (!p) return 0; const [cx, cz] = ZONE_DATA[m].corner, c = Math.floor((x - cx) / 32), r = Math.floor((z - cz) / 32); return c < 0 || r < 0 || c > 255 || r > 255 ? 0 : p.grid[r * 256 + c] / FRESH; }
-function pressureImage(m) {
-  const p = pressures[m]; if (!pressureOn() || !p) return "";
-  if (p.url == null) {
-    if (!p.grid.some(v => v)) p.url = ""; else {
-      const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"), d = g.createImageData(256, 256);
-      p.grid.forEach((v, i) => { if (v) { const k = Math.min(1, v / (4 * FRESH)); d.data.set([200 + 55 * k, 90 - 60 * k, 220 - 60 * k, 95 + 135 * k], i * 4); } }); g.putImageData(d, 0, 0); p.url = c.toDataURL();
-    }
+function setPressure(m, grid) { if (Array.isArray(grid) && grid.length === 65536 && ZONE_DATA[m]) pressures[m] = { grid: Uint16Array.from(grid), svg: null, top: pressureLevel(grid.reduce((a, b) => Math.max(a, b), 0)) }; }
+const pressureLevel = v => PRESSURE.filter(l => v >= l[0]).length; // 0 for none, 4 for a Dead Zone
+function pressureAt(m, x, z) { const p = pressures[m]; if (!p) return 0; const [cx, cz] = ZONE_DATA[m].corner, c = Math.floor((x - cx) / 32), r = Math.floor((z - cz) / 32); return c < 0 || r < 0 || c > 255 || r > 255 ? 0 : p.grid[r * 256 + c]; }
+// The outline of all cells with at least this value: along their edges, with the corners rounded off. In metres.
+function pressureShape(grid, least, [x, z]) {
+  const next = new Map(), W = 257, is = (c, r) => c >= 0 && r >= 0 && c < 256 && r < 256 && grid[r * 256 + c] >= least, edge = (a, b) => next.has(a) ? next.get(a).push(b) : next.set(a, [b]); let out = "";
+  grid.forEach((v, i) => { if (v < least) return; const c = i % 256, r = i >> 8, a = r * W + c; if (!is(c, r - 1)) edge(a, a + 1); if (!is(c + 1, r)) edge(a + 1, a + W + 1); if (!is(c, r + 1)) edge(a + W + 1, a + W); if (!is(c - 1, r)) edge(a + W, a); });
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], text = p => `${Math.round(x + p[0] * 32)} ${Math.round(z + p[1] * 32)}`;
+  for (const start of next.keys()) while (next.get(start).length) {
+    let line = [], at = start; do { const to = next.get(at).pop(); line.push(mid([at % W, at / W | 0], [to % W, to / W | 0])); at = to; } while (at !== start);
+    for (let i = 0; i < 2 && line.length > 8; i++) line = line.map((p, j) => mid(mid(line.at(j - 1), p), mid(p, line[(j + 1) % line.length]))); // evens out the steps of the cells
+    out += "M" + text(mid(line.at(-1), line[0])) + line.map((p, i) => `Q${text(p)} ${text(mid(p, line[(i + 1) % line.length]))}`).join("") + "Z";
   }
-  const [x, z] = ZONE_DATA[m].corner; return p.url ? `<image class="pressure" href="${p.url}" x="${x}" y="${z}" width="8192" height="8192" preserveAspectRatio="none"/>` : "";
+  return out;
 }
-const pressureChip = (m, z) => { const p = pressureOn() ? pressureAt(m, z.x, z.z) : 0; return p ? ` <span class="chip press" title="Hunting pressure worth ${p.toFixed(1)} fresh kills">pressure ${p.toFixed(1)}</span>` : ""; };
+function pressureImage(m) {
+  const p = pressures[m]; if (!pressureOn() || !p?.top) return "";
+  return p.svg ??= `<g class="pressure">${PRESSURE.slice(0, p.top).map(([least, name], i) => `<path class="p${i + 1}" d="${pressureShape(p.grid, least, ZONE_DATA[m].corner)}"><title>${name}</title></path>`).join("")}</g>`;
+}
+// What the colours mean, on the map itself. Only when there's any pressure to see.
+const pressureKey = m => pressureOn() && pressures[m]?.top ? `<p class="presskey">${PRESSURE.map(([, name], i) => `<span class="p${i + 1}">${name.replace(" pressure", "")}</span>`).join("")}</p>` : "";
+const pressureChip = (m, z) => { const v = pressureOn() ? pressureAt(m, z.x, z.z) : 0, l = pressureLevel(v); return l ? ` <span class="chip press p${l}" title="${l === DEAD ? "Animals avoid this area" : `${v} of the ${PRESSURE[DEAD - 1][0]} that make a Dead Zone`}">${PRESSURE[l - 1][1]}</span>` : ""; };
 const forgetHerds = () => { for (const k of Object.keys(seen)) if (/^animal_population_/.test(k)) delete seen[k]; for (const m in herds) { delete herds[m]; delete seen[`animal_population_${m}`]; } }; // so the file is read again next time
 const MAP_TABS = ["zones", "missions", "spoilers", "feed"]; // screens that show one map
 // The file with the animals and the hunting pressure of the map on screen, when something there needs it.

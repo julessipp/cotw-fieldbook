@@ -19,7 +19,7 @@ const during = z => `${hour(z.from)} to ${hour(z.to)}`;
 const countFact = (n, one, many, cls) => fact(n, noun(n, one, many), cls);
 const fact = (n, text, cls = "") => `<span${cls ? ` class="${cls}"` : ""}><b>${n}</b> ${text}</span>`;
 const freshness = () => example ? '<span class="soft">Example data</span>' : !dir ? '<span class="warn">Not tracking, may be out of date</span>' : lastSave ? `<span>Saved <b>${clockTime(lastSave / 1000)}</b></span>${clock == null ? "" : `<span>In the game <b>${hour(clock)}</b></span>`}` : "";
-const pressed = (m, list) => { const n = pressureOn() ? list.filter(z => pressureAt(m, z.x, z.z)).length : 0; return n ? fact(n, "under pressure", "press") : ""; };
+const pressed = (m, list) => { const ls = pressureOn() ? list.map(z => pressureLevel(pressureAt(m, z.x, z.z))) : [], n = ls.filter(l => l && l < DEAD).length, dead = ls.filter(l => l === DEAD).length; return (n ? fact(n, "under pressure", "press") : "") + (dead ? fact(dead, dead > 1 ? "in Dead Zones" : "in a Dead Zone", "press dead") : ""); };
 // The Map tab: everything known about one map, as layers the player switches on and off (db.layers).
 // Spoiler layers only exist while spoilers are on.
 const LAYERS = { zones: "Need zones", places: "Places", quests: "Missions", kills: "Harvests", other: "Unfound zones", herds: "Groups", hidden: "Unfound places", items: "Collectables" }, SPOILER_LAYERS = ["other", "hidden", "items", "herds"];
