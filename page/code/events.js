@@ -63,6 +63,7 @@ document.addEventListener("click", e => {
   }
   else if (d.layer) { if (d.layer === "pressure") db.pressure = !pressureOn(); else db.layers = { ...db.layers, [d.layer]: !layer(d.layer) }; save(); render(); poll(); }
   else if (d.goherd) showLive(d.goherd);
+  else if (d.holes) seeHoles(d.holes);
   else if (d.goquest) goQuest(+d.goquest, d.of);
   else if (d.questspot) questSpot(+d.of, d.questspot);
   else if (d.questkind != null) { db.questKind = d.questkind; save(); render(); }

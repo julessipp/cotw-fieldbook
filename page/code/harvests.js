@@ -302,7 +302,13 @@ function zoneData(m) {
     });
     return { areas, layers };
   });
-  const homes = new Map(); for (const [, h] of Object.values(d.homes || {})) { const v = new DataView(bytesOf(h).buffer); for (let i = 0; i < v.byteLength; i += 8) homes.set(v.getUint32(i, true), { x: cx + v.getUint16(i + 4, true), z: cz + v.getUint16(i + 6, true), type: BURROW, from: 0, to: 24 }); }
+  const homes = new Map(); for (const [, h, near] of Object.values(d.homes || {})) {
+    const v = new DataView(bytesOf(h).buffer), n = new Int8Array(bytesOf(near).buffer); // near: six holes each, in quarter metres from the middle, -128 for none
+    for (let i = 0, j = 0; i < v.byteLength; i += 8, j += 12) {
+      const x = cx + v.getUint16(i + 4, true), z = cz + v.getUint16(i + 6, true), holes = [0, 2, 4, 6, 8, 10].filter(k => n[j + k] !== -128).map(k => ({ x: x + n[j + k] / 4, z: z + n[j + k + 1] / 4 }));
+      homes.set(v.getUint32(i, true), { x, z, type: BURROW, from: 0, to: 24, holes, reach: Math.ceil(Math.max(...holes.map(o => Math.hypot(o.x - x, o.z - z)))) });
+    }
+  }
   return zoneCache[m] = { files, homes, times: d.times };
 }
 // Where a group goes over the day. If its zones aren't in the game's files, its burrow, or else the rough area it lives in (type 0). Some geese have no resting or no feeding zone: the game leaves those empty (all bits set), and then only those hours are rough.

@@ -6,7 +6,7 @@ function inSight(svg, v) { const k = v.s / side(svg), w = svg.clientWidth * k ||
 function spotAt(svg, e) { const r = svg.getBoundingClientRect(), s = side(svg); return [(e.clientX - r.left - (r.width - s) / 2) / s, (e.clientY - r.top - (r.height - s) / 2) / s]; } // where the mouse is in that square, from 0 to 1
 function drawZones(from) { // from: the view to glide from. The marks are already those of the new view, so a glide only moves things.
   const svg = $("zmap"); if (!svg) return; cancelAnimationFrame(gliding); const box = svg.closest(".atlas"); if (box) box.style.setProperty("--room", innerHeight - (box.getBoundingClientRect().top + scrollY) - 21 + "px"); // the map ends where the window ends
-  if (tab === "zones") for (const g of svg.querySelectorAll(":scope>.mark.on")) svg.append(g); const to = zone.view ||= tab === "zones" ? wholeReserve() : fitZones(), scale = to.s / side(svg); drawPieces(svg, to, scale); if ($("zall")) drawAll(scale);
+  if (tab === "zones") for (const g of svg.querySelectorAll(":scope>.mark.on")) svg.append(g); const to = zone.view ||= tab === "zones" ? wholeReserve() : fitZones(), scale = to.s / side(svg); drawPieces(svg, to, scale); if ($("zall")) drawAll(scale); drawHoles(svg, scale);
   if (!from || calm.matches) return showView(svg, to);
   const start = performance.now(), step = now => {
     const k = Math.min(1, Math.max(0, (now - start) / 180)), e = 1 - (1 - k) ** 3, mix = (a, b) => a + (b - a) * e;
@@ -15,9 +15,9 @@ function drawZones(from) { // from: the view to glide from. The marks are alread
 }
 function showView(svg, v) {
   shown = v; const scale = v.s / side(svg); svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.s} ${v.s}`);
-  const long = [5000, 2000, 1000, 500, 200, 100, 50].find(m => m / scale <= 90), bar = svg.parentNode.querySelector(".scale") || svg.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "scale" })); bar.style.width = long / scale + "px"; bar.textContent = long < 1000 ? long + " m" : long / 1000 + " km";
+  const long = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5].find(m => m / scale <= 90), bar = svg.parentNode.querySelector(".scale") || svg.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "scale" })); bar.style.width = long / scale + "px"; bar.textContent = long < 1000 ? long + " m" : long / 1000 + " km";
   const far = tab === "zones" && scale > 7, crowd = svg.querySelectorAll(".pt").length > 200 ? ".small,.unknown,.pt" : ".small,.unknown"; // smaller marks when zoomed out, or they cover the map
-  for (const g of svg.querySelectorAll(".mark")) g.setAttribute("transform", `translate(${g.dataset.x} ${g.dataset.z}) scale(${scale * (g.classList.contains("on") ? 1.35 : far && !g.dataset.cluster ? g.matches(crowd) ? .62 : g.matches(".pl,.kl,.qu,.it") ? .8 : 1 : 1)})`);
+  for (const g of svg.querySelectorAll(".mark")) g.setAttribute("transform", `translate(${g.dataset.x} ${g.dataset.z}) scale(${scale * (g.classList.contains("open") ? .55 : g.classList.contains("on") ? 1.35 : far && !g.dataset.cluster ? g.matches(crowd) ? .62 : g.matches(".pl,.kl,.qu,.it") ? .8 : 1 : 1)})`);
   placePop(svg, v, scale);
 }
 function fitZones() {
@@ -30,8 +30,19 @@ function fitZones() {
 const reserveSide = m => { const c = ZONE_DATA[m]?.corner; return c && PLACES[m]?.length && PLACES[m].every(p => p[2] - c[0] < 4096 && p[3] - c[1] < 4096) ? 4096 : 8192; };
 function wholeReserve() { const m = zoneMap(), c = ZONE_DATA[m]?.corner, s = reserveSide(m), edge = s * .035; return c ? { x: c[0] - edge, y: c[1] - edge, s: s + 2 * edge } : wholeMap(); }
 function wholeMap() { const [x, y, w, h] = MAP_PICTURES[zoneMap()] || [0, 0, 16384, 16384], s = Math.max(w, h); return { x: x + (w - s) / 2, y: y + (h - s) / 2, s }; }
+// A burrow's mark is only its middle, the holes are up to 18 m around it. They appear once the map is close enough to tell them apart.
+const closest = () => Math.min(150, side($("zmap")) / 4), holeFacts = z => [`<b>${z.holes.length}</b> holes`, `up to <b>${z.reach} m</b> from the mark`, `<button class="link" data-holes="${z.x},${z.z}">See the holes</button>`];
+function drawHoles(svg, scale) {
+  svg.querySelector("#zholes")?.remove(); const homes = scale <= .35 ? [...zoneData(zoneMap())?.homes.values() || []] : [], out = []; let first = null;
+  for (const g of svg.querySelectorAll(".mark.n-burrow,.mark.pt")) {
+    const h = homes.find(o => o.x === +g.dataset.x && o.z === +g.dataset.z); g.classList.toggle("open", !!h); if (!h) continue; first ||= g.closest("#zall") || g;
+    out.push(`<circle class="den" cx="${h.x}" cy="${h.z}" r="${h.reach + 3}"/>${h.holes.map(o => `<g class="mark hole" data-x="${o.x}" data-z="${o.z}"><circle r="7"/></g>`).join("")}`);
+  }
+  if (first) { const e = document.createElementNS("http://www.w3.org/2000/svg", "g"); e.id = "zholes"; e.innerHTML = out.join(""); first.before(e); }
+}
+function seeHoles(at) { const [x, z] = at.split(",").map(Number), s = closest(); zone.view = { x: x - s / 2, y: z - s / 2, s }; drawZones(shown); }
 function zoomBy(f, px = .5, py = .5, glide = true) { // px, py: the point that stays put, from 0 to 1
-  const v = zone.view, s = Math.min(16384, Math.max(500, v.s * f)); zone.view = keepIn({ x: v.x + (v.s - s) * px, y: v.y + (v.s - s) * py, s }); drawZones(glide && shown);
+  const v = zone.view, s = Math.min(16384, Math.max(closest(), v.s * f)); zone.view = keepIn({ x: v.x + (v.s - s) * px, y: v.y + (v.s - s) * py, s }); drawZones(glide && shown);
 }
 function keepIn(v) { // the middle of the view stays on the map, so it can't get lost
   const [x, y, w, h] = MAP_PICTURES[zoneMap()] || [0, 0, 16384, 16384], half = v.s / 2, fit = (a, from, size) => Math.min(from + size, Math.max(from, a + half)) - half; return { x: fit(v.x, x, w), y: fit(v.y, y, h), s: v.s };
@@ -65,7 +76,7 @@ function zonePop(m) {
   const list = popZones(m); if (!list.length) return ""; const one = list.length === 1, order = ["quest", "place", "item", "kill", "group", "zone"]; const top = list[0]; list.sort((a, b) => (b === top) - (a === top) || (b.sort === top.sort) - (a.sort === top.sort) || order.indexOf(a.sort) - order.indexOf(b.sort)); // what was clicked comes first
   const link = (sp, who = "") => SPECIES[sp] ? `<button class="link" data-coll="${sp}" data-who="${who}">${esc(spName(sp))}</button>` : "Unknown animal", line = (icon, text, facts) => `<div class="zone">${icon}<span>${text}<span class="facts">${facts.filter(Boolean).map(f => `<span>${f}</span>`).join("")}</span></span></div>`, use = z => clock != null && activeAt(z, clock) ? ' <span class="chip r1">now</span>' : "";
   const show = {
-    zone: z => line(`<span class="dot n-${needOf(z.type)[1]}">${needIcon(z.type)}</span>`, `${link(z.sp)}, ${needOf(z.type)[0].toLowerCase()}${use(z)}${z.found && layer("other") ? ' <span class="chip r2">found</span>' : ""}${pressureChip(m, z)}`, [`${during(z)}`, z.animals && `${count(z.animals, "animal")}`, one && wayTo(z)]),
+    zone: z => line(`<span class="dot n-${needOf(z.type)[1]}">${needIcon(z.type)}</span>`, `${link(z.sp)}, ${needOf(z.type)[0].toLowerCase()}${use(z)}${z.found && layer("other") ? ' <span class="chip r2">found</span>' : ""}${pressureChip(m, z)}`, [`${during(z)}`, z.animals && `${count(z.animals, "animal")}`, one && wayTo(z), ...(z.holes ? holeFacts(z) : [])]),
     place: p => line(`<span class="dot pl${p.been ? " been" : ""}">${placeIcon(p)}</span>`, `<b>${esc(placeName(p))}</b>`, [!p.asked && p.title && PLACE_KINDS[p.kind][0], placeState(p)[0].toUpperCase() + placeState(p).slice(1), one && wayTo(p)]),
     item: p => line(`<span class="dot it">${placeIcon(p)}</span>`, `<b>${esc(placeName(p))}</b>`, [p.title && PLACE_KINDS[p.kind][0], one && wayTo(p)]),
     quest: ({ q, s, ...z }) => line('<span class="dot qu">!</span>', `<b>${esc(q.name)}</b>`, [esc(s.text), s.need > 1 && `<b>${s.done} / ${s.need}</b>`, ...s.also, one && wayTo(z), `<button class="link" data-goquest="${q.id}">See the mission</button>`]),
@@ -80,7 +91,7 @@ function closePop() { // the focus goes back to the row, not to the top of the p
 }
 function placePop(svg, v, scale) { // above the zone if it fits there, else below, and always inside the map
   const e = $("zpop"), list = e?.firstChild ? popZones(zoneMap()) : []; if (!list.length) return;
-  const b = inSight(svg, v), mid = f => list.reduce((a, z) => a + f(z), 0) / list.length, x = (mid(z => z.x) - b.x) / scale, y = (mid(z => z.z) - b.y) / scale, w = svg.clientWidth, h = svg.clientHeight, gap = 22;
+  const b = inSight(svg, v), mid = f => list.reduce((a, z) => a + f(z), 0) / list.length, x = (mid(z => z.x) - b.x) / scale, y = (mid(z => z.z) - b.y) / scale, w = svg.clientWidth, h = svg.clientHeight, gap = Math.max(22, ...list.map(z => z.holes && scale <= .35 ? (z.reach + 4) / scale : 0));
   e.hidden = x < 0 || y < 0 || x > w || y > h; if (e.hidden) return;
   const box = e.querySelector(".in"), wide = Math.min(320, w - 16); e.style.width = wide + "px"; box.style.maxHeight = ""; const extra = e.offsetHeight - box.offsetHeight, up = y - gap >= e.offsetHeight + 8 || y > h / 2, room = (up ? y : h - y) - gap - 8;
   box.style.maxHeight = Math.max(60, Math.min(300, room - extra)) + "px"; const left = Math.min(w - wide - 8, Math.max(8, x - wide / 2));
