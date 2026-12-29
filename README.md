@@ -1,28 +1,52 @@
 # COTW Fieldbook
 
-A hunting companion for **theHunter: Call of the Wild** on PC. It reads the game's save files while you play and keeps a history of everything you do.
-
-It's a web page. There's nothing to install and no account.
+A free tracker, interactive map and hunting log for **theHunter: Call of the Wild** (COTW) on PC. It reads your save files while you play, so need zones, harvests, missions and trophies fill in by themselves.
 
 **[Open COTW Fieldbook](https://julessipp.github.io/cotw-fieldbook/)** and choose "Look around with example data" to try it without your saves.
 
-![The collection of one map, with made-up data](screenshots/collection.webp)
+- **Nothing to install**, no account. It's a web page.
+- **Not a mod.** It only reads the save files, never the running game.
+- **Private.** Nothing leaves your computer.
 
-| Map | Missions | Trophies |
-|---|---|---|
-| ![Map](screenshots/map.webp) | ![Missions](screenshots/missions.webp) | ![Trophies](screenshots/trophies.webp) |
+![Map with need zones, places, harvests and hunting pressure](screenshots/map.webp)
 
 ## What it does
 
+All 20 maps, 131 animals and 773 missions.
+
 | | |
 |---|---|
+| **Map** | Need zones and when they're in use, outposts, lookouts, hunting stands, harvests, mission spots, and hunting pressure from Low to Dead Zone |
 | **Collection** | Species, medals and furs you have, and what's missing on each map |
-| **Map** | Need zones, places, harvests, hunting pressure and mission spots you've found |
+| **Great Ones** | How each Great One grind is going |
 | **Missions** | Every step and your progress, rewards, what unlocks what, and conditions the game doesn't mention |
-| **Great Ones** | How each hunt is going |
-| **Trophies** | A plan of every trophy lodge with what's on display and what's free, where each trophy fits, and all multi-mounts |
-| **History** | Harvests with their harvest check, and sessions |
-| **Spoilers** *(off by default)* | Living animals, groups, unfound zones, places and collectables, and a live feed |
+| **Trophies** | A plan of every trophy lodge, free spots, where each trophy fits, and all 61 multi-mounts |
+| **History** | Every harvest with its harvest check, and your sessions |
+
+| Collection | Missions | Trophy lodges |
+|---|---|---|
+| ![Collection of one map: species, medals and furs](screenshots/collection.webp) | ![Missions with steps and rewards](screenshots/missions.webp) | ![Plan of a trophy lodge](screenshots/trophies.webp) |
+
+## Live animal tracker
+
+These are spoilers, so they're **off by default**. Switch them on in Settings if you want them. The ones on the map then each have their own switch.
+
+| | |
+|---|---|
+| **Live animals** | Every animal on the map with its medal, score, fur and weight. Find diamonds, rare furs and Great Ones |
+| **Groups** | Which herds are worth a visit, and the need zones they use at each hour |
+| **Live feed** | What appears, leaves or gets shot, with alerts for diamonds, rare furs and Great Ones |
+| **Unfound zones** | Every need zone the animals use, and the burrows of rabbits and badgers |
+| **Schedules** | When each animal feeds, drinks and rests, all day long |
+| **Unfound places** | Lookouts, outposts, stands and collectables you haven't found yet |
+
+The game doesn't save where an animal stands. The map shows the need zone its group uses at that hour.
+
+| Live animals | Need zones and schedules |
+|---|---|
+| ![List of living animals with medals, furs and distance](screenshots/live.webp) | ![Need zones of whitetail deer and their schedule](screenshots/schedules.webp) |
+
+*All pictures show made-up data.*
 
 ## How to use it
 
