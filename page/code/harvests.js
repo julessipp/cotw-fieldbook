@@ -173,6 +173,15 @@ function fromIcons(m, root) {
   if (was) for (const [id, s] of Object.entries(out)) if (s > (was[id] ?? 0)) finds.push([m, +id, s]); // new since the last look
   db.icons = { ...db.icons, [m]: out }; return true;
 }
+// What the player put down: tents, stands, blinds, feeders, decoys and callers, on all maps. Items the game sends back to the storage aren't on a map any more, so those are left out.
+const BUILT_FILE = "worlditemsdata_adf";
+function fromBuilt(root) {
+  const out = []; for (const i of root.WorldItems || []) {
+    if (!MAPS[i.ReserveId] || !i.Position) continue; const [dx, dz] = ZONE_DATA[i.ReserveId]?.offset || [0, 0], b = i.BaitSiteData?.[0];
+    out.push({ m: i.ReserveId, h: i.EquipmentHash >>> 0, x: Math.round(i.Position.X + dx), z: Math.round(i.Position.Z + dz), ...(b && { bait: b.BaitTypeHash >>> 0, left: b.BaitAmountLeft, ...(b.IsDestroyed && { broken: 1 }) }) });
+  }
+  if (JSON.stringify(out) === JSON.stringify(db.built || [])) return false; db.built = out; return true;
+}
 // The antler sheds and artifacts the player picked up and the challenge circles they hit, on all maps, by the upper half of their id. The file lists much more, such as opened outposts: the map's own icons have those. A few exist twice in the game, so either number counts.
 const GOT_FILE = "collectibles_adf";
 function fromCollected(root) {

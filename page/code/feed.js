@@ -7,24 +7,25 @@ const FEED_EVERY = [[0, "As soon as the game saves"], [10, "Every 10 seconds"], 
 // off: what the player unticked, as "group:item", so anything new is shown by default. alert: what gets a message.
 const feedSet = () => ({ every: 10, off: [], alert: db.feed?.tell === false ? [] : ["great", "diamond", "veryrare", "rare", "mine"], open: false, ...db.feed });
 const FEED_CHECKS = {
-  kind: ["What happens", [["kill", "Killed and collected"], ["down", "Shot, not collected yet"], ["new", "Appeared"], ["gone", "Gone without you"], ["zone", "Need zone found"], ["zonegone", "Need zone lost"], ["info", "Notes, such as another save loaded"]]],
+  kind: ["What happens", [["kill", "Killed and collected"], ["down", "Shot, not collected yet"], ["new", "Appeared"], ["zone", "Need zone found"], ["zonegone", "Need zone lost"], ["info", "Notes, such as another save loaded"]]],
   medal: ["Medal", [["greatone", "Great One"], ["diamond", "Diamond"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"], ["none", "No medal"]]],
   fur: ["Fur", [["3", "Very rare"], ["2", "Rare"], ["1", "Uncommon"], ["0", "Common"]]],
   sex: ["Sex", [["m", "Male"], ["f", "Female"]]],
   col: ["Columns", [["sex", "Sex"], ["medal", "Medal and score"], ["fur", "Fur"], ["weight", "Weight"], ["dist", "Distance or shot"]]]
 };
 const FEED_ALERTS = [["great", "Great One appears"], ["diamond", "Diamond appears"], ["gold", "Gold appears"], ["veryrare", "Very rare fur appears"], ["rare", "Rare fur appears"], ["mine", "Something new for you appears"], ["down", "Animal down, not collected"], ["zone", "Need zone found"], ["zonegone", "Need zone lost"]];
-const feedOff = () => new Set(feedSet().off.filter(x => x !== "medal:near")); // that box is gone, scores are exact now
+const feedOff = () => new Set(feedSet().off.filter(x => x !== "medal:near" && x !== "kind:gone")); // boxes that no longer exist
 const feedKind = e => e.kind === "zone" && !e.on ? "zonegone" : e.kind;
 const feedMedal = e => e.great ? "greatone" : e.real ? e.real.tier : e.tier || "none";
 function feedPasses(e, off) {
-  if (off.has("kind:" + feedKind(e))) return false; if (e.kind === "info") return true; if (off.has("sp:" + e.sp)) return false; if (e.kind === "zone") return true;
+  if (e.kind === "gone" || off.has("kind:" + feedKind(e))) return false; if (e.kind === "info") return true; if (off.has("sp:" + e.sp)) return false; if (e.kind === "zone") return true;
   return !off.has("medal:" + feedMedal(e)) && (e.male == null || !off.has("sex:" + (e.male ? "m" : "f"))) && (e.great || e.fur == null || !off.has("fur:" + (e.rarity || 0)));
 }
-const FEED_KINDS = { kill: ["KILLED", "Killed", "1"], down: ["DOWN", "Down", "2"], new: ["APPEARED", "Appeared", "3"], gone: ["GONE", "Gone", "4"], zone: ["ZONE", "Need zones", "5"], info: ["INFO", "Info", ""] };
+const FEED_KINDS = { kill: ["KILLED", "Killed", "1"], down: ["DOWN", "Down", "2"], new: ["APPEARED", "Appeared", "3"], zone: ["ZONE", "Need zones", "4"], info: ["INFO", "Info", ""] };
 const feedClean = () => ({ events: [], base: {}, down: null, owed: 0, checked: 0, paused: false, sel: null, dirty: false, sp: "", id: 0 });
 let feed = feedClean(), feedTimer = 0;
 const feedFiles = () => { if (!db.spoilers || feed.paused || currentMap == null || Date.now() - feed.checked < feedSet().every * 1000 - 200) return []; feed.checked = Date.now(); return [`animal_population_${currentMap}`]; };
+// An animal that vanished without a kill or a wound is kept as "gone", which is never shown: the save doesn't say why, and a harvest that comes in later may still explain it.
 // What the feed remembers of an animal, so it can still tell about it once it's gone.
 function feedAnimal(a, m) { const p = placesOf(a.group, m), z = p.find(z => clock != null && activeAt(z, clock)) || p[0]; return { key: `${a.sp}:${a.key}`, sp: a.sp, male: a.male, weight: a.weight, score: a.score, tier: a.tier, great: a.great, fur: a.fur ? a.fur[0] : null, rarity: a.fur ? a.fur[3] : 0, x: z?.x, z: z?.z }; }
 function feedAdd(e) { feed.events.push({ id: ++feed.id, ...e }); if (feed.events.length > FEED_KEEP) feed.events.splice(0, feed.events.length - FEED_KEEP); feedKeep(); }

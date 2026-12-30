@@ -16,7 +16,7 @@ All 20 maps, 131 animals and 773 missions.
 
 | | |
 |---|---|
-| **Map** | Need zones and when they're in use, outposts, lookouts, hunting stands, harvests, mission spots, and hunting pressure from Low to Dead Zone |
+| **Map** | Need zones and when they're in use, outposts, lookouts, hunting stands, your own tents, blinds, decoys and feeders with the bait left, harvests, mission spots, and hunting pressure from Low to Dead Zone |
 | **Collection** | Species, medals and furs you have, and what's missing on each map |
 | **Great Ones** | How each Great One grind is going |
 | **Missions** | Every step and your progress, rewards, what unlocks what, and conditions the game doesn't mention |
@@ -35,7 +35,7 @@ These are spoilers, so they're **off by default**. Switch them on in Settings if
 |---|---|
 | **Live animals** | Every animal on the map with its medal, score, fur and weight. Find diamonds, rare furs and Great Ones |
 | **Groups** | Which herds are worth a visit, and the need zones they use at each hour |
-| **Live feed** | What appears, leaves or gets shot, with alerts for diamonds, rare furs and Great Ones |
+| **Live feed** | What appears or gets shot, with alerts for diamonds, rare furs and Great Ones |
 | **Unfound zones** | Every need zone the animals use, and the burrows of rabbits and badgers |
 | **Schedules** | When each animal feeds, drinks and rests, all day long |
 | **Unfound places** | Lookouts, outposts, stands and collectables you haven't found yet |
