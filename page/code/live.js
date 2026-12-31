@@ -27,7 +27,7 @@ function groupNotes(g) {
     ...rare.map(a => `<span class="chip r${a.fur[3]}">${furDot(FUR_NAMES[a.fur[0]])}${esc(FUR_NAMES[a.fur[0]].toLowerCase())}</span>`), x.gold && `<span class="medal m-gold">${icon("medal")} ${many(x.gold, "gold")}</span>`].filter(Boolean).join(" ");
 }
 const km = d => d == null ? "" : d < 1000 ? Math.round(d / 10) * 10 + " m" : (d / 1000).toFixed(1) + " km";
-const pick = (id, label, list) => `<select data-spoil="${id}" id="s${id}"${spoil[id] === NO_FILTERS[id] ? "" : ' class="on"'} aria-label="${label}">${options(list, spoil[id])}</select>`;
+const pick = (id, label, list) => `<select data-spoil="${id}" id="s${id}"${id === "sp" ? ' data-find="animal"' : ""}${spoil[id] === NO_FILTERS[id] ? "" : ' class="on"'} aria-label="${label}">${options(list, spoil[id])}</select>`;
 // Distances count from a spot the player clicked on the map, or else from where the player was at the last save.
 const origin = m => spoil.spot || me[m];
 function reachOf(g, m) {
@@ -70,9 +70,9 @@ function markRow() {
   const key = liveGroups() ? spoil.herd : spoil.sel; for (const b of document.querySelectorAll('#zlist [aria-pressed="true"]')) b.setAttribute("aria-pressed", false);
   if (key) document.querySelector(`#zlist [data-${liveGroups() ? "herd" : "track"}="${key}"]`)?.setAttribute("aria-pressed", true);
 }
-// The focused thing as a selector, to find it again after a redraw.
-function focusKey() {
-  const e = document.activeElement, box = e?.closest("[id]"); if (!box) return ""; if (e.id) return "#" + e.id;
+// The focused thing, or another one, as a selector to find it again after a redraw.
+function focusKey(e = document.activeElement) {
+  const box = e?.closest("[id]"); if (!box) return ""; if (e.id) return "#" + e.id;
   const d = [...e.attributes].filter(a => a.name.startsWith("data-")); return d.length ? `#${box.id} ` + d.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("") : "";
 }
 function openHerd(key) {

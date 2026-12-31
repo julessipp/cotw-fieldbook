@@ -24,6 +24,7 @@ const ACTS = {
   clearCards() { filter = { ...NO_CARDS }; render(); $("q").focus(); },
   clearHist() { hist = { ...NO_HIST }; render(); },
   clearMap() { Object.assign(zone, NO_ZONE); render(); $("zq")?.focus(); },
+  clearTrophies() { trophySp = ""; render(); $("tsp").focus(); },
   clearQuest() { questQ = ""; render(); $("questq").focus(); },
   unpop() { closePop(); },
   uncoll() { $("cpop").hidePopover(); },
@@ -112,6 +113,9 @@ document.addEventListener("change", async e => {
   else if (d.spoil) { spoil[d.spoil] = t.type === "checkbox" ? t.checked : t.value; if (d.spoil === "mine") nearestFirst(!!t.value); if ($("zlist")) $("zlist").scrollTop = 0; render(); }
   else if (t.id === "zsp") { zone.sp = t.value; render(); }
   else if (t.id === "mapsel") chooseMap(t.value);
+  else if (t.id === "fsp") { feed.sp = t.value; $("zlist").scrollTop = 0; render(); drawPip(); }
+  else if (t.id === "tsp") { trophySp = t.value; $("zlist").scrollTop = 0; render(); }
+  else if (t.id === "h12") { db.h12 = t.checked; save(); render(); drawPip(); }
   else if (t.id === "hallsel") lodgeAct({ hall: t.value });
   else if (d.fset) { db.feed = { ...feedSet(), [d.fset]: t.type === "checkbox" ? t.checked : +t.value }; feed.checked = 0; save(); render(); }
   else if (d.fcheck) { const off = feedOff(); t.checked ? off.delete(d.fcheck) : off.add(d.fcheck); feedSave({ off: [...off] }); render(); drawPip(); }
@@ -128,9 +132,9 @@ document.addEventListener("change", async e => {
   else if (t.id === "permap") { db.perMap = t.checked; save(); render(); }
   else if (t.id === "sound") { db.sound = t.checked; save(); if (t.checked) { wakeAudio(); await audio.resume(); chime(); } }
   else if (d.runname) { db.runs.find(r => r.id === +d.runname).name = t.value.trim() || "Run"; save(); render(); }
-  else if (d.runstart) { const s = Math.floor(new Date(t.value).getTime() / 1000); if (Number.isFinite(s)) db.runs.find(r => r.id === +d.runstart).start = s; save(); render(); }
+  else if (d.runstart) { const s = readWhen($(`rs${d.runstart}d`).value, $(`rs${d.runstart}t`).value); if (s != null) db.runs.find(r => r.id === +d.runstart).start = s; save(); render(); }
   else if (t.id === "importInput") {
-    try { const n = mergeImport(JSON.parse(await t.files[0].text())); save(); render(); alert(`Imported: ${count(n.kills, "harvest")}, ${count(n.sess, "session")}. Your settings stayed as they were.`); } catch { alert("That file isn't a COTW Fieldbook backup."); }
+    try { const n = mergeImport(JSON.parse(await t.files[0].text())); save(); render(); alert(`Imported: ${count(n.kills, "harvest")}, ${count(n.sess, "session")}. Your own settings stayed as they were.`); } catch { alert("That file isn't a COTW Fieldbook backup."); }
     t.value = "";
   }
 });

@@ -7,8 +7,15 @@ const count = (n, one, many) => `${n.toLocaleString()} ${noun(n, one, many)}`;
 const byName = (a, b) => spName(a).localeCompare(spName(b)); // to sort species
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const spName = k => k ? SPECIES[k].name : "Unknown animal";
-const clockTime = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const when = t => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+// Every time on the page goes through these two, or through hour() for the hours in the game. 24 hours, unless the player wants 12 (db.h12), whatever the browser is set to.
+const timeText = (h, min) => db.h12 ? `${h % 12 || 12}:${twoDigits(min)} ${h % 24 < 12 ? "AM" : "PM"}` : `${twoDigits(h)}:${twoDigits(min)}`, twoDigits = n => String(n).padStart(2, "0");
+const clockTime = t => { const d = new Date(t * 1000); return timeText(d.getHours(), d.getMinutes()); };
+const when = t => `${new Date(t * 1000).toLocaleDateString([], { dateStyle: "medium" })}, ${clockTime(t)}`;
+// A field for a day and one for a time. The browser's own field for both follows the browser's clock, so it can't be used. readTime() takes 14:30, 1430, 9 and 2:30 pm.
+const dayValue = d => `${d.getFullYear()}-${twoDigits(d.getMonth() + 1)}-${twoDigits(d.getDate())}`;
+const whenField = (t, name, id = "") => `<span class="dt"><input type="date" name="day" ${id && `id="${id}d" data-runstart="${id.slice(2)}" `}value="${dayValue(new Date(t * 1000))}" aria-label="${name}: day" required><input name="clock" ${id && `id="${id}t" data-runstart="${id.slice(2)}" `}value="${clockTime(t)}" aria-label="${name}: time" placeholder="${timeText(14, 30)}" autocomplete="off" required></span>`;
+function readTime(text) { const m = /^\s*(\d{1,2})(?:\s*[:.h]?\s*(\d{2}))?\s*(?:([ap])\.?\s*m\.?)?\s*$/i.exec(text); if (!m) return null; let h = +m[1]; const min = +(m[2] || 0); if (m[3]) { if (h < 1 || h > 12) return null; h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); } return h < 24 && min < 60 ? [h, min] : null; }
+function readWhen(day, clock) { const t = readTime(clock), d = /^(\d{4,})-(\d\d)-(\d\d)$/.exec(day); return t && d ? Math.floor(new Date(+d[1], d[2] - 1, +d[3], ...t).getTime() / 1000) : null; } // in seconds, or null
 const counted = () => db.run ? db.kills.filter(k => runOf(k) === db.run) : db.kills;
 const ICONS = {
   male: '<circle cx="6.5" cy="9.5" r="4"/><path d="M9.500 6.500L14 2M10 2h4v4"/>',
@@ -144,7 +151,7 @@ function render() {
   status();
   $("gear").setAttribute("aria-current", tab === "settings");
   $("side").hidden = !!db.noSide; document.querySelector("main").classList.toggle("wide", !!db.noSide); $("sideBtn").setAttribute("aria-expanded", !db.noSide); $("sideBtn").title = db.noSide ? "Show the map list (M)" : "Hide the map list (M)";
-  $("mapPick").innerHTML = db.noSide ? `<select id="mapsel" aria-label="Map">${options([...(MAP_TABS.includes(tab) ? [] : [["all", "Every species"]]), ...mine.map(i => [i, MAPS[i].name]), ...rest.map(i => [i, `${MAPS[i].name} (not owned)`])], MAP_TABS.includes(tab) ? zoneMap() : map)}</select>${db.runs.length ? `<select id="run" aria-label="Run">${options([[0, "All harvests"], ...runs().reverse().map(r => [r.id, r.name])], db.run)}</select>` : ""}` : "";
+  $("mapPick").innerHTML = db.noSide ? `<select id="mapsel" data-find="map" aria-label="Map">${options([...(MAP_TABS.includes(tab) ? [] : [["all", "Every species"]]), ...mine.map(i => [i, MAPS[i].name]), ...rest.map(i => [i, `${MAPS[i].name} (not owned)`])], MAP_TABS.includes(tab) ? zoneMap() : map)}</select>${db.runs.length ? `<select id="run" aria-label="Run">${options([[0, "All harvests"], ...runs().reverse().map(r => [r.id, r.name])], db.run)}</select>` : ""}` : "";
   if (tab === "trophies" && listAt && $("zlist")) $("zlist").scrollTop = listAt;
   if (MAP_TABS.includes(tab)) { drawZones(); if (listAt && $("zlist")) backTo(listAt, topRow); if (paneAt && $("guide")) $("guide").scrollTop = paneAt; }
   paneShown = picked;
@@ -153,7 +160,7 @@ function render() {
 }
 function unknownNote() {
   const ids = [...new Set(db.kills.filter(k => !killSpecies(k)).map(k => k.gid))];
-  return ids.map(id => `<div class="note"><h3>Unknown animal</h3><p>You harvested an animal this page doesn't know (first seen ${when(db.kills.find(k => k.gid === id).time)}). Which one was it?</p><div class="row"><select data-alias="${esc(id)}" aria-label="Which animal"><option value="">Choose an animal</option>${speciesOptions()}</select></div></div>`).join("");
+  return ids.map(id => `<div class="note"><h3>Unknown animal</h3><p>You harvested an animal this page doesn't know (first seen ${when(db.kills.find(k => k.gid === id).time)}). Which one was it?</p><div class="row"><select data-alias="${esc(id)}" data-find="animal" aria-label="Which animal"><option value="">Choose an animal</option>${speciesOptions()}</select></div></div>`).join("");
 }
 const speciesOptions = sel => Object.keys(SPECIES).sort(byName).map(k => `<option value="${k}"${k === sel ? " selected" : ""}>${esc(spName(k))}</option>`).join("");
 const mapOptions = sel => Object.keys(MAPS).map(m => `<option value="${m}"${+m === sel ? " selected" : ""}>${esc(MAPS[m].name)}</option>`).join("");

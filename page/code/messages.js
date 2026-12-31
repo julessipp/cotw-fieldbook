@@ -39,12 +39,13 @@ function announce(list, loud) {
   toast(list.length > 3 ? [[`${list.length} new harvests`, "They're in your history."]] : list.map(k => describe(k, list)));
   if (loud) chime();
 }
-// Adds what a backup has and this history doesn't: harvests, sessions, runs and names given to unknown animals. Settings stay. Returns how many harvests and sessions.
+// Adds what a backup has and this history doesn't: harvests, sessions, runs and names given to unknown animals. Settings stay, except the clock if none was chosen here yet. Returns how many harvests and sessions.
 function mergeImport(o) {
   if (!Array.isArray(o?.kills)) throw new Error("no history");
   const kills = addMissing(db.kills, o.kills), ends = s => s.end || s.last || s.start;
   const sess = (o.sess || []).filter(s => s && Number.isFinite(s.start) && s.end && !db.sess.some(x => s.start <= ends(x) && x.start <= ends(s)));
   db.sess = [...db.sess, ...sess].sort((a, b) => a.start - b.start); db.sessGone = (db.sessGone || []).filter(t => !sess.some(s => s.start === t)); addRuns(runsOf(o)); db.removed = joinRemoved(db.kills, db.removed, o.removed);
   for (const [id, sp] of Object.entries(o.aliases || {})) if (SPECIES[sp]) db.aliases[id] = sp;
+  if (db.h12 == null && o.h12 != null) db.h12 = !!o.h12;
   return { kills, sess: sess.length };
 }

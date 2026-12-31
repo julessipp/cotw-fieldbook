@@ -29,7 +29,7 @@ async function oldLoads() {
   try { for await (const slot of (await dir.getDirectoryHandle("slots")).values()) try { const f = await (await slot.getFileHandle(FILES[0])).getFile(); addLoad(Math.floor(f.lastModified / 1000), (await readSave(await f.arrayBuffer())).Reserve); } catch {} } catch {}
 }
 const listOpen = () => { try { return !!document.querySelector("select:open"); } catch { return false; } }; // older browsers don't know :open
-const redraw = () => { if (listOpen()) setTimeout(redraw, 400); else render(); }; // never closes a list the player is choosing from
+const redraw = () => { if (listOpen() || pickerOpen()) setTimeout(redraw, 400); else render(); }; // never closes a list the player is choosing from
 const fileOf = async name => (await dir.getFileHandle(name)).getFile();
 const savedAt = t => { if (t > lastSave) { lastSave = t; clockMoved = true; } };
 // Reads what's new. A call during a read gets the same promise, and the folder is looked at once more before it's done.
