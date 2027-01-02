@@ -19,7 +19,7 @@ async function ingest(name, file) {
   if (name === QUEST_FILE) { if (fromMissions(data)) touched = true; return 0; }
   if (name === GOT_FILE) { if (fromCollected(data)) touched = true; return 0; }
   if (name === BUILT_FILE) { if (fromBuilt(data)) touched = true; return 0; }
-  if (/^found_icons_/.test(name)) { if (fromIcons(+name.slice(12), data)) touched = true; return 0; }
+  if (/^found_icons_/.test(name)) { if (fromIcons(+name.slice(12), data, file.lastModified < 1000 * gameAt)) touched = true; return 0; }
   if (/^animal_population_/.test(name)) { const m = name.slice(18); setPressure(m, data.HuntingPressureMap); clockMoved = true; if (!db.spoilers) return 0; await loadAntlers(m); herds[m] = fromPopulation(data, m); herds[m].at = file.lastModified; clockMoved = true; feedDiff(m); return 0; }
   if (name === FILES[1]) return fromLog(data); if (fromTrophies(data)) touched = true; return fromLodge(data);
 }
@@ -87,9 +87,9 @@ document.getElementById("connect").onclick = async () => {
 };
 document.getElementById("folderInput").onchange = async e => { // browsers without folder access: read once
   const files = [...e.target.files]; let added = 0; problem = "";
-  for (const name of [...FILES, QUEST_FILE, GOT_FILE, BUILT_FILE]) {
+  for (const name of [...FILES, QUEST_FILE, GOT_FILE, BUILT_FILE, ...iconFiles(true)]) {
     const f = files.find(x => x.name === name && !/\/slots\//.test(x.webkitRelativePath));
-    if (!f) { if (!EXTRA.includes(name) && ![QUEST_FILE, GOT_FILE, BUILT_FILE].includes(name)) problem = "No save files in that folder"; continue; }
+    if (!f) { if (FILES.includes(name) && !EXTRA.includes(name)) problem = "No save files in that folder"; continue; }
     try { added += await ingest(name, f); } catch { problem = `Couldn't read ${name}`; }
   }
   e.target.value = ""; lastRead = Date.now(); if (added || touched) { touched = false; save(); } render(); status(); announce(fresh.splice(0), false);

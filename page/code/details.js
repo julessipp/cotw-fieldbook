@@ -25,17 +25,25 @@ function harvestedOn(sp) {
   return out;
 }
 const onlyHere = on => on === "all" ? "" : `<p class="from">Only harvests from ${esc(mapName(on))} count here</p>`;
+// An animal's harvests as figures with a symbol each, and then how many were on which map. The maps are always all of them, also when only one counts.
+function killStats(k, g) {
+  const cell = (sign, n, text, cls = "") => `<span class="stat${cls}">${sign}<b>${n}</b><i>${text}</i></span>`, on = new Map();
+  for (const x of counted()) if (killSpecies(x) === k) on.set(x.map, (on.get(x.map) || 0) + 1);
+  const all = [...on].sort((a, b) => b[1] - a[1] || mapName(a[0]).localeCompare(mapName(b[0]))), tone = m => m == null ? "--h:0;--l:0%" : mapTone(m);
+  return (g ? `<div class="stats">${cell(medalIcon(g.best.tier), g.best.score ? g.best.score.toFixed(1) : TIER_NAME[g.best.tier], g.best.score ? `Best, ${TIER_NAME[g.best.tier].toLowerCase()}` : "Best medal", " m-" + g.best.tier)}${cell(icon("aim"), g.n, "Harvested")}${g.m ? cell(icon("male"), g.m, g.m === 1 ? "Male" : "Males") : ""}${g.f ? cell(icon("female"), g.f, g.f === 1 ? "Female" : "Females") : ""}${g.weight ? cell(icon("weight"), g.weight.toFixed(g.weight < 100 ? 1 : 0) + " <small>kg</small>", "Heaviest") : ""}${g.dist ? cell(icon("range"), g.dist.toFixed(0) + " <small>m</small>", "Longest shot") : ""}</div>` : "<p>Not harvested yet</p>")
+    + (all.length ? `<div class="permaps"><h3>Harvests per map</h3>${all.length > 1 ? `<div class="split" aria-hidden="true">${all.map(([m, n]) => `<span style="${tone(m)};flex-grow:${n}" title="${esc(mapName(m))}, ${n}"></span>`).join("")}</div>` : ""}<p class="facts">${all.map(([m, n]) => `<span class="key" style="${tone(m)}">${esc(mapName(m))} <b>${n}</b></span>`).join("")}</p></div>` : "");
+}
 // on: the map whose harvests count, or "all". Furs that are only known from other maps say so.
 function animalInfo(k, on = "all") {
   const s = SPECIES[k], d = DETAILS[k], g = progress(on).got.get(k), src = n => EDITION.online ? "" : `<sup>[${n}]</sup>`, elsewhere = on === "all" ? null : harvestedOn(k);
   const maps = mapsWith(k).sort((a, b) => db.owned.includes(b) - db.owned.includes(a)).map(m => { const go = `<button class="link" data-onmap="${m}" data-sp="${k}" title="Show it on the Map tab">${esc(MAPS[m].name)}</button>`; return db.owned.includes(m) ? go : `<span class="soft">${go} (not owned)</span>`; }).join(", ");
   const fact = (name, value) => value ? `<dt>${name}</dt><dd>${value}</dd>` : "";
-  const cups = trophiesOf(k, on), cupFurs = trophyFurs(k, on), wild = d ? furCount(k, g) : [0, 0], best = g && [g.score && `best score ${g.score.toFixed(1)}`, g.weight && `heaviest ${g.weight.toFixed(1)} kg`, g.dist && `longest shot ${g.dist.toFixed(0)} m`].filter(Boolean).join(", ");
+  const cups = trophiesOf(k, on), cupFurs = trophyFurs(k, on), wild = d ? furCount(k, g) : [0, 0];
   const loose = db.trophies ? [...storedNow().filter(t => !t.many), ...db.trophies.saved].filter(t => killSpecies(t) === k && (on === "all" || !db.perMap || t.map === +on)) : [];
   const both = (m, f) => `${m ? icon("male", "Male") + " " + m : ""}${m && f ? "&emsp;" : ""}${f ? icon("female", "Female") + " " + f : ""}`;
   const kg = x => x ? `${x[0]} to ${x[1]} kg` : "", top = x => x ? x[2] || "no score" : "";
   const head = `<button class="close" data-act="closeInfo">Close</button>${pic(k) ? `<img class="pic" src="${pic(k)}" alt="${esc(spName(k))}">` : ""}<div class="in"><h2 id="infoName">${esc(spName(k))} ${wikiLink(k, spName(k))}</h2>${d?.latin ? `<p class="soft"><em>${esc(d.latin)}</em>${src(2)}</p>` : ""}${onlyHere(on)}
-  <p>${g ? `${medalScore(g.best)}, ${g.n} harvested ${sexes(g)}` : "Not harvested yet"}</p>${best ? `<p>Your records: ${best}</p>` : ""}${cupLine(cups, 6, '<button class="link" data-cup="">All trophies</button>')}
+  ${killStats(k, g)}${cupLine(cups, 6, '<button class="link" data-cup="">All trophies</button>')}
   <div class="chips" style="margin-top:10px">${medalChips(k, g, ", not yet")}</div>`;
   if (!d) return head + `<dl>${fact("Class", s.cls)}${fact("Maps", maps)}</dl><p class="soft">No details for this animal yet.${EDITION.online ? "" : " Run update_animal_details.py to add them."}</p></div>`;
   const odds = furOdds(d.furs), same = odds.every(r => Math.abs(r.p[1] - r.p[2]) < 1e-9);

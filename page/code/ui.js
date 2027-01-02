@@ -18,6 +18,9 @@ function readTime(text) { const m = /^\s*(\d{1,2})(?:\s*[:.h]?\s*(\d{2}))?\s*(?:
 function readWhen(day, clock) { const t = readTime(clock), d = /^(\d{4,})-(\d\d)-(\d\d)$/.exec(day); return t && d ? Math.floor(new Date(+d[1], d[2] - 1, +d[3], ...t).getTime() / 1000) : null; } // in seconds, or null
 const counted = () => db.run ? db.kills.filter(k => runOf(k) === db.run) : db.kills;
 const ICONS = {
+  aim: '<circle cx="8" cy="8" r="4.500"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/>',
+  weight: '<path d="M3.500 6h9l1.500 8H2zM8 6a2 2 0 1 0-.010 0"/>',
+  range: '<path d="M1.500 8h13M4.500 5L1.500 8l3 3M11.500 5l3 3-3 3"/>',
   male: '<circle cx="6.5" cy="9.5" r="4"/><path d="M9.500 6.500L14 2M10 2h4v4"/>',
   female: '<circle cx="8" cy="5.500" r="4"/><path d="M8 9.500V15M5.500 12.500h5"/>',
   greatone: '<path d="M2 12.500L1.500 4.500 5 7.500 8 2.500l3 5 3.500-3-.5 8z" fill="currentColor"/>',
@@ -141,11 +144,11 @@ function render() {
   const picked = [spoil.sel, spoil.herd, feed.sel].join(), paneAt = which === listShown && picked === paneShown ? $("guide")?.scrollTop : 0, topRow = which === listShown && listAt > 4 ? rowAtTop() : null; if (tab === "feed" && !(listAt > 4)) feed.seen = feed.id;
   $("nav").innerHTML = [["collection", "Collection"], ["zones", "Map"], ["missions", "Missions"], ["great", "Great Ones"], ["trophies", "Trophies"], ["history", "History"], ...(db.spoilers ? [["spoilers", "Live animals"], ["feed", "Live feed"]] : [])].map(([k, n]) => `<button data-tab="${k}"${k === "spoilers" || k === "feed" ? ' class="quiet"' : ""} aria-current="${tab === k}">${n}</button>`).join("");
   const kills = counted(), item = m => {
-    const { list, got } = tab === "missions" ? questCount(m) : progress(m, kills);
-    return `<button class="map" data-map="${m}" aria-current="${(tab === "collection" && String(map) === String(m)) || (MAP_TABS.includes(tab) && zoneMap() === m)}"><span><b>${m === "all" ? "Every species" : esc(MAPS[m].name)}</b><i>${tab === "missions" && questsActive(m) ? `<span class="act" title="${questsActive(m)} active">${questsActive(m)}</span>` : ""}${got.size}/${list.length}</i></span><span class="bar"><u style="width:${100 * got.size / list.length}%"></u></span></button>`;
+    const { list, got } = tab === "missions" ? questCount(m) : tab === "zones" ? placeCount(m) : progress(m, kills);
+    return `<button class="map" data-map="${m}" aria-current="${(tab === "collection" && String(map) === String(m)) || (MAP_TABS.includes(tab) && zoneMap() === m)}"><span><b>${m === "all" ? "Every species" : esc(MAPS[m].name)}</b><i>${tab === "missions" && questsActive(m) ? `<span class="act" title="${questsActive(m)} active">${questsActive(m)}</span>` : ""}<span${tab === "zones" ? ' title="Places visited, built or taken"' : ""}>${got.size}/${list.length}</span></i></span><span class="bar"><u style="width:${100 * got.size / list.length}%"></u></span></button>`;
   };
   const ids = Object.keys(MAPS).map(Number), mine = ids.filter(i => db.owned.includes(i)), rest = ids.filter(i => !db.owned.includes(i));
-  $("side").innerHTML = db.noSide ? "" : (db.runs.length ? `<label class="run">Showing<select id="run"><option value="0">All harvests</option>${runs().reverse().map(r => `<option value="${r.id}"${r.id === db.run ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>` : "") + `<input type="search" id="mq" placeholder="Find a map" aria-label="Find a map, by its name or an animal" title="A map, or an animal to see which maps have it" value="${esc(mapQ)}">` + (tab === "missions" ? "" : item("all")) + `<h2>Your maps</h2>${mine.map(item).join("")}` + (rest.length ? `<h2>Not owned yet</h2>${rest.map(item).join("")}` : "");
+  $("side").innerHTML = db.noSide ? "" : (db.runs.length ? `<label class="run">Showing<select id="run"><option value="0">All harvests</option>${runs().reverse().map(r => `<option value="${r.id}"${r.id === db.run ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>` : "") + `<input type="search" id="mq" placeholder="Find a map" aria-label="Find a map, by its name or an animal" title="A map, or an animal to see which maps have it" value="${esc(mapQ)}">` + (tab === "missions" || tab === "zones" ? "" : item("all")) + `<h2>Your maps</h2>${mine.map(item).join("")}` + (rest.length ? `<h2>Not owned yet</h2>${rest.map(item).join("")}` : "");
   findMap();
   $("view").innerHTML = { collection, zones: mapTab, missions: missionsTab, great: greatOnes, trophies, history, settings, spoilers: spoilersTab, feed: feedTab }[tab]();
   status();

@@ -135,7 +135,8 @@ function fromZones(root) {
 }
 
 // The icons on the player's own map in the game: 0 is a question mark, 1 is known, 2 is visited (see beenTo() for boats). db.icons has them per map, by the upper half of their id.
-const iconFiles = () => [...new Set([currentMap, ...(tab === "zones" ? [zoneMap()] : [])])].filter(m => MAPS[m]).map(m => `found_icons_${m}`);
+// All maps at the first look and on the Map tab, where the map list counts them. Otherwise only the map being played.
+const iconFiles = (all = firstRead || tab === "zones") => (all ? Object.keys(MAPS) : [currentMap]).filter(m => MAPS[m]).map(m => `found_icons_${m}`);
 // Missions: the ones being done (with their steps) and the ones finished, per map. A mission that isn't in here is still locked, or its map hasn't been played.
 const QUEST_FILE = "missions_missiondata_adf";
 function fromMissions(root) {
@@ -168,9 +169,10 @@ function unpackCells([n, text], [cx, cz], limit = n) {
   const b = bytesOf(text);
   return Array.from({ length: Math.min(n, limit) }, (_, i) => { const at = i * 18, p = at >> 3, v = (b[p] | b[p + 1] << 8 | (b[p + 2] || 0) << 16) >> (at & 7) & 0x3FFFF; return [cx + 16 * (v & 511), cz + 16 * (v >> 9)]; });
 }
-function fromIcons(m, root) {
+// old: written before the game was last started, so what's new in it is from an earlier session.
+function fromIcons(m, root, old = false) {
   const out = Object.fromEntries((root.IconData || []).map(i => [Math.floor(i.Id / 2 ** 32), i.State])), was = db.icons?.[m]; if (JSON.stringify(out) === JSON.stringify(was)) return false;
-  if (was) for (const [id, s] of Object.entries(out)) if (s > (was[id] ?? 0)) finds.push([m, +id, s]); // new since the last look
+  if (was && !old) for (const [id, s] of Object.entries(out)) if (s > (was[id] ?? 0)) finds.push([m, +id, s]); // new since the last look
   db.icons = { ...db.icons, [m]: out }; return true;
 }
 // What the player put down: tents, stands, blinds, feeders, decoys and callers, on all maps. Items the game sends back to the storage aren't on a map any more, so those are left out.

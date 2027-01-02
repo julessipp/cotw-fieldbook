@@ -51,6 +51,8 @@ function placesOn(m) {
   const save = db.icons?.[m] || {}, secret = !layer("hidden");
   return (PLACES[m] || []).filter(p => !isItem(p[1])).map(([id, kind, x, z, name]) => { const s = save[id], known = s != null; return { key: "p:" + id, sort: "place", kind, x, z, title: name || "", known, been: beenTo(kind, s), mark: s === 0, asked: s === 0 && secret }; });
 }
+// The white ones on a map, out of all its places. Like the locked missions, the ones not found yet only count: nothing says what or where they are.
+const placeCount = m => { const all = placesOn(m); return { list: all, got: { size: all.filter(p => p.been).length } }; };
 // Antler sheds, artifacts and challenge circles. Only those still to find are drawn, and only with spoilers: a spot with nothing left is no use.
 const itemsOn = m => { const got = new Set(db.got); return (PLACES[m] || []).filter(p => isItem(p[1])).map(([id, kind, x, z, name]) => ({ key: "p:" + id, sort: "item", kind, x, z, title: name || "", been: got.has(id) })); };
 // What the player put down. The icon goes by the kind, in the order of PLACEABLE in the updater. The last one is for things this version doesn't know.

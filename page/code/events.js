@@ -33,7 +33,6 @@ const ACTS = {
   newRun() {
     const now = Date.now(); db.runs.push({ id: now, name: `Run ${db.runs.length + 1}`, start: Math.floor(now / 1000) }); db.run = now; save(); render(); $("rn" + now)?.select();
   },
-  permap() { goTo("settings"); render(); $("permap").scrollIntoView({ block: "center" }); $("permap").focus({ preventScroll: true }); },
   later() { hideReminder = true; render(); },
   async resumeHome() { try { if (await home.requestPermission({ mode: "readwrite" }) === "granted") await syncHome(); } catch { homeState = "failed"; } render(); },
   connect() { $("connect").click(); },
@@ -78,6 +77,7 @@ document.addEventListener("click", e => {
   else if (d.track) { if ($("zmap")?.dataset.pick) spoil.view = zone.view; spoil.sel = spoil.sel === d.track ? null : d.track; zone.view = spoil.sel || spoil.herd ? null : spoil.view; showGuide(); }
   else if (d.zoom) zoomZones(d.zoom);
   else if (d.show) { show = d.show; render(); }
+  else if (d.permap != null) { db.perMap = !!d.permap; save(); render(); }
   else if (d.del) {
     const k = db.kills.find(x => x.id === d.del);
     const at = [...document.querySelectorAll("[data-del]")].indexOf(b); if (!k) return;
